@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import fs from 'node:fs';
-import { classify, listening, proveFolder, restartArgs } from '../installer/runtime.mjs';
+import { classify, listening, proveFolder, restartArgs, start } from '../installer/runtime.mjs';
 
 const folder = 'D:\\酒馆 安装';
 const command = '"C:\\Program Files\\nodejs\\node.exe" server.js --browserLaunchEnabled=false';
@@ -36,6 +36,30 @@ test('识别目标端口而非所有 Node 进程，拒绝共享端口和无法�
         assert.equal(check(rows).state,'manual');
     }
     assert.equal(check([{...other,command:'',customPort:true}],false).state,'manual');
+});
+
+test('重启时保留可见的独立酒馆控制台，原端口和启动参数不变',async t=>{
+    const parent=fs.realpathSync.native(tmpdir());
+    const root=fs.mkdtempSync(join(parent,'agy-console-'));
+    t.after(()=>{
+        assert.equal(dirname(root),parent);
+        assert.equal(fs.realpathSync.native(root),root);
+        fs.rmSync(root,{recursive:true,force:true});
+    });
+    fs.mkdirSync(join(root,'public/scripts'),{recursive:true});
+    fs.writeFileSync(join(root,'package.json'),'{"name":"sillytavern"}');
+    fs.writeFileSync(join(root,'server.js'),'');
+    let launch;
+    const server={args:['server.js','--port=8100','--browserLaunchEnabled=false'],port:8100};
+    await assert.rejects(start(root,server,(script,env)=>{
+        launch={script,env};
+        return {status:1,stdout:''};
+    }),/启动酒馆失败/);
+    assert.match(launch.script,/Start-Process -FilePath \$exe .*?-WindowStyle Normal -PassThru/);
+    assert.doesNotMatch(launch.script,/Hidden|NoNewWindow|RedirectStandard/i);
+    assert.equal(launch.env.AGY_SETUP_NODE,process.execPath);
+    assert.equal(launch.env.AGY_SETUP_DIR,root);
+    assert.equal(launch.env.AGY_SETUP_ARGS,server.args.join(' '));
 });
 
 test('临时目录核对只用本机，拒绝相同版本的其他副本、重定向与回显，始终清除临时文件',async t=>{

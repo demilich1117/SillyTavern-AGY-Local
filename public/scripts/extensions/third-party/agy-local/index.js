@@ -1,5 +1,6 @@
 import { address, connect, isLocal, types } from './transport.js';
-import { historyBounds, historyRevision } from './history.js';
+import { historyBounds, historyRevision, longHistory, savedReply, loreRevision, renderedHistory } from './history.js';
+import { fixedHints } from './fixed.js';
 import { createTasks, taskOf, wrapTasks } from './tasks.js';
 import { installTasks, drawTasks } from './task-panel.js';
 import { createProfiles } from './profiles.js';
@@ -11,6 +12,8 @@ const active = () => isCustom() && isLocal(context().chatCompletionSettings);
 const kokMode = () => context().extensionSettings?.agy_local?.kokMode === 'text' ? 'text' : 'native';
 const { eventTypes: events, eventSource: bus } = context();
 let panel, gesture, pending, approval, controller, openAI, tasks;
+let forwardedRetry, posted, cardStart;
+let receipt, completed, tracked, awaitingRender;
 const modelId = value => value?.trim() || 'agy-default';
 const binding = () => {
     const ctx=context();
@@ -32,9 +35,15 @@ function notify(message) {
     else if (message.startsWith('正在')) setIndicator('准备中','busy');
     else if (message.startsWith('已停止')) setIndicator('已停止','warn');
 }
-function discard() { gesture = pending = approval = undefined; }
+function discard() { gesture = forwardedRetry = posted = cardStart = pending = approval = undefined; }
+const fresh = item => item?.scope === scope && item.expires >= Date.now();
+function latestPlayer(row) {
+    return row?.is_user === true && !row.is_system && typeof row.mes === 'string' && row.mes.trim() &&
+        context().chat?.at(-1) === row;
+}
 function stop() {
     discard();
+    completed=tracked=awaitingRender=undefined;
     controller?.abort();
     controller = undefined;
 }
@@ -42,7 +51,7 @@ function consume(body) {
     const permit = approval;
     if (!permit || permit.turn !== body.__agyLocal || permit.type !== body.type) return null;
     approval = undefined;
-    if (permit.scope !== scope || permit.expires < Date.now()) return null;
+    if (!fresh(permit) || (permit.player !== undefined && !latestPlayer(permit.player))) return null;
     if (!sameBinding(permit.binding,body)) throw new Error('聊天、连接或模型已变化，已取消。请确认后重新发送。');
     const options = context().extensionSettings?.keep_on_keeping_on;
     // Never let KOK's strict or immersion checks silently disappear on a loading-order conflict.
@@ -59,12 +68,40 @@ function consume(body) {
             throw new Error('KOK 沉浸创作没有生效，请检查扩展顺序和预设。');
         }
     }
+    tracked=permit.settings.reuseMode ? {turn:permit.turn,stream:permit.clientStream,lore:permit.lore} : undefined;
+    completed=awaitingRender=undefined;
     return {turn:permit.turn, scope, kokMode:permit.kokMode, settings:permit.settings, historyHint:permit.historyHint};
 }
 
+// Inspect the final array after EJS handlers. A KOK envelope must only
+// use the verified history hint captured before its input transformation.
+function usesEnvelope(ctx) {
+    const mode=ctx.extensionSettings?.keep_on_keeping_on;
+    return mode?.input || mode?.output || ['pinyin','mars','base64'].includes(mode?.obfuscation);
+}
+async function afterTemplates(request) {
+    const ctx=context(), manager=openAI?.promptManager;
+    if (request.tools?.length || usesEnvelope(ctx)) return;
+    try {
+        const lore=tracked?.turn===request.turn ? tracked.lore : undefined;
+        const prepared=await renderedHistory(ctx,request,manager,receipt,lore);
+        if (request.settings.fixedReuse && prepared.historyHint?.long) {
+            try {
+                prepared.historyHint.long.fixed=await fixedHints(ctx,request,manager,prepared.historyHint);
+            } catch { /* Unverified tails always travel in full. */ }
+        }
+        Object.assign(request,prepared);
+    } catch { request.historyHint=undefined; }
+}
+
 const {manage, intercept, auxiliary, respond} = connect({next:window.fetch.bind(window), origin:location.origin,
-    getTasks:()=>tasks,
-    headers:() => context().getRequestHeaders(), notify, consume, observe, track:ctrl => {
+    getTasks:()=>tasks, afterTemplates,
+    headers:() => context().getRequestHeaders(), notify, consume,
+    observe(part,request) {
+        if (part.event==='done' && !part.blocked && tracked?.turn===request.turn) completed=tracked;
+        observe(part,request);
+    },
+    track:ctrl => {
         controller = ctrl;
         ctrl.signal.addEventListener('abort', () => {
             if (controller === ctrl) {
@@ -75,9 +112,41 @@ const {manage, intercept, auxiliary, respond} = connect({next:window.fetch.bind(
     }});
 window.fetch = intercept;
 
+// The Codex / ChatGPT theme forwards a row click synchronously unless it
+// opens a confirmation dialog. A failed precheck or cancellation must not
+// arm an unrelated script click on the hidden ST menu item.
+function expectRetry() {
+    const ctx = context(), reply = ctx.chat?.at(-1);
+    if (!reply || reply.is_user || reply.is_system) return;
+    const popups = ctx.Popup?.util?.popups;
+    const previous = popups?.at(-1);
+    const retry = forwardedRetry = {scope, binding:binding(), reply, expires:Date.now()+120000};
+    setTimeout(() => {
+        if (forwardedRetry !== retry) return;
+        const dialog = popups?.at(-1);
+        if (!dialog || dialog === previous || dialog.type !== ctx.POPUP_TYPE.CONFIRM) {
+            forwardedRetry = undefined;
+            return;
+        }
+        retry.dialog = dialog;
+        dialog.dlg.addEventListener('close', () => {
+            if (forwardedRetry === retry) forwardedRetry = undefined;
+        }, {once:true});
+    }, 0);
+}
 function arm(e) {
-    if (!e.isTrusted || !active()) return;
     const target = e.target;
+    if (e.type === 'click' && forwardedRetry && target?.closest?.('#option_regenerate')) {
+        const retry = forwardedRetry;
+        forwardedRetry = undefined;
+        if (!e.isTrusted && fresh(retry) && active() && context().chat?.at(-1) === retry.reply &&
+            (!retry.dialog || retry.dialog.result === context().POPUP_RESULT.AFFIRMATIVE)) {
+            gesture = {scope, binding:retry.binding, expires:Date.now()+5000,
+                type:retry.binding.group == null ? 'regenerate' : 'normal'};
+        }
+    }
+    if (!e.isTrusted || !active()) return;
+    if (e.type === 'click' && target?.closest?.('#chat .last_mes .cg-regenerate')) return expectRetry();
     if (e.type === 'keydown') {
         if (e.isComposing || e.repeat || e.shiftKey) return;
         const send = e.key === 'Enter' && (target?.id === 'send_textarea' || target?.closest?.('#send_but,#option_regenerate,#mes_continue,#mes_impersonate'));
@@ -93,15 +162,59 @@ function arm(e) {
 }
 document.addEventListener('click', arm, true);
 document.addEventListener('keydown', arm, true);
+
+// /send and TavernHelper createChatMessages append before /trigger. A filled
+// textarea appends after GENERATION_AFTER_COMMANDS, once ST has applied macros
+// and regexes. Only a new user row can complete either kind of normal turn.
+if (events.MESSAGE_SENT && events.GENERATION_STARTED) {
+    bus.on(events.MESSAGE_SENT, index => {
+        if (!active()) return;
+        const chat = context().chat;
+        if (!chat || index !== chat.length - 1 || !latestPlayer(chat[index])) return;
+        if (pending?.player === null && index === pending.nextIndex) {
+            pending.player = chat[index];
+        } else if (!pending && !approval && !controller) {
+            posted = {scope, binding:binding(), player:chat[index], expires:Date.now()+15000};
+        }
+    });
+    bus.on(events.GENERATION_STARTED, (type, options, dry) => {
+        if (dry) return;
+        cardStart = undefined;
+        if (type !== 'normal' || options?.quiet_prompt || options?.automatic_trigger || !active()) return;
+        const current = binding();
+        if (current.actor == null && current.group == null) return;
+        const input = document.getElementById('send_textarea')?.value?.trim();
+        if (input && !input.startsWith('/')) {
+            cardStart = {scope, binding:current, player:null, nextIndex:context().chat.length, expires:Date.now()+15000};
+        } else if (!input && fresh(posted) && latestPlayer(posted.player)) {
+            cardStart = posted;
+        }
+    });
+}
 bus.on(events.GENERATION_AFTER_COMMANDS, (type, options, dry) => {
-    if (dry || !types.has(type) || options?.quiet_prompt || options?.automatic_trigger) return;
-    if (!gesture || gesture.scope !== scope || gesture.expires < Date.now()) return;
-    const frozen=gesture.binding;
-    gesture = null;
-    // Freeze the account preference for this manual turn, including slow prompt preparation.
-    pending = {type, scope, kokMode:kokMode(), binding:frozen, settings:sessionSettings(context()),
+    if (dry || !types.has(type)) return;
+    // Two overlapping requests of the same type cannot be distinguished at
+    // SETTINGS_READY. ST groups deliberately re-enter Generate for a member.
+    if (pending?.type === type && pending.binding.group == null) pending = undefined;
+    if (options?.quiet_prompt || options?.automatic_trigger) return;
+    const source = fresh(gesture) && (!gesture.type || gesture.type === type) ? gesture :
+        type === 'normal' && fresh(cardStart) ? cardStart : undefined;
+    gesture = forwardedRetry = posted = cardStart = undefined;
+    if (!source) return;
+    // Freeze account preferences for this turn, including slow prompt preparation.
+    pending = {type, scope, kokMode:kokMode(), binding:source.binding, settings:sessionSettings(context()),
+        player:source.player, nextIndex:source.nextIndex,
         turn:crypto.randomUUID(), expires:Date.now()+120000};
 });
+// Observe the source before ST-Prompt-Template filters or expands entries.
+// Do not modify the event payload or pass book contents into the request.
+if (events.WORLDINFO_ENTRIES_LOADED && typeof bus.makeFirst==='function') {
+    bus.makeFirst(events.WORLDINFO_ENTRIES_LOADED,async data=>{
+        const turn=pending;
+        if (turn?.settings.reuseMode!=='dynamic' || turn.lore || turn.scope!==scope) return;
+        try { turn.lore=await loreRevision(data); } catch { /* Fall back to exact template checks. */ }
+    });
+}
 bus.on(events.CHAT_COMPLETION_SETTINGS_READY, async data => {
     if (taskOf(data)) return;
     if (!pending || data.type !== pending.type) return;
@@ -112,23 +225,53 @@ bus.on(events.CHAT_COMPLETION_SETTINGS_READY, async data => {
         data.__agyLocalCancelled=true;
         return;
     }
+    if (approval.player !== undefined && !latestPlayer(approval.player)) {
+        approval=undefined;
+        return;
+    }
     data.__agyLocal = approval.turn;
+    approval.clientStream=Boolean(data.stream);
     // Host 1.19.1 preserves identifiers on the prompt manager but not in getChat().
     // Compare history values and the surrounding structure. Other hosts can omit this hint.
     const permit=approval, ctx=context();
     try {
-        const hint=historyBounds(openAI?.promptManager?.messages,data.messages,ctx.chat);
-        if (!hint) return;
-        data.__agyPlayerIndex=hint.end-1;
-        permit.historyHint={...hint,...await historyRevision(ctx,data.messages,hint,openAI?.promptManager)};
+        const hint=historyBounds(openAI?.promptManager?.messages,data.messages,ctx.chat,data.type);
+        if (hint) data.__agyPlayerIndex=hint.end-1;
+        if (permit.settings.reuseMode && usesEnvelope(ctx)) {
+            permit.historyHint=await longHistory(ctx,data.messages,data.type,permit.settings.reuseMode,openAI?.promptManager,receipt,hint,permit.lore);
+        } else if (hint && !permit.settings.reuseMode) {
+            permit.historyHint={...hint,...await historyRevision(ctx,data.messages,hint,openAI?.promptManager)};
+        }
     } catch { /* Missing host metadata only disables the boundary optimization. */ }
 });
 bus.on(events.GENERATION_STOPPED, stop);
-bus.on(events.GENERATION_ENDED, () => {discard(); controller = undefined;});
+bus.on(events.GENERATION_ENDED, () => {
+    if (completed) {
+        const chat=context().chat;
+        receipt=savedReply(chat,completed.turn);
+        // In streaming mode ST unlocks the UI before MESSAGE_RECEIVED. The
+        // same message can still be processed by save-time extensions.
+        if (completed.stream && receipt) {
+            awaitingRender={turn:completed.turn,reply:new WeakRef(chat.findLast(m=>m && !m.is_system))};
+        }
+    }
+    completed=tracked=undefined;
+    discard();
+    controller = undefined;
+});
+bus.on(events.CHARACTER_MESSAGE_RENDERED, index=>{
+    const pending=awaitingRender;
+    if (!pending || pending.turn!==receipt?.turn) return;
+    const chat=context().chat;
+    if (!chat[index] || chat[index]!==pending.reply.deref() || chat[index]!==chat.findLast(m=>m && !m.is_system)) return;
+    awaitingRender=undefined;
+    receipt=savedReply(chat,pending.turn);
+});
 bus.on(events.CHAT_CHANGED, () => {
     tasks?.cancelAll();
     const first = gesture;
     stop();
+    receipt=undefined;
     scope = crypto.randomUUID();
     if (first?.welcomeText && first.expires > Date.now() &&
         first.welcomeText === document.getElementById('send_textarea')?.value) {
@@ -149,7 +292,7 @@ function mount() {
     if (!root || document.getElementById('agy-local')) return;
     panel = document.createElement('details');
     panel.id = 'agy-local';
-    panel.innerHTML = `<summary class="inline-drawer-header"><b>AGY 本机对话 · ACP</b><small>1.4.3</small></summary>
+    panel.innerHTML = `<summary class="inline-drawer-header"><b>AGY 本机对话 · ACP</b><small>1.6.2</small></summary>
         <div class="agy-panel">
             <div class="agy-connection">
                 <div class="agy-heading">
@@ -186,15 +329,15 @@ function mount() {
                 <p class="agy-hint" id="agy-local-mode-hint" data-mode-hint></p>
                 <p class="agy-hint">输入、输出和沉浸创作在 KOK 1.5.1 面板设置。</p>
             </details>
-            <p class="agy-hint">主档案用于手动对话。辅助档案供指定任务调用，保留已有密钥和预设。</p>
+            <p class="agy-hint">主档案支持手动对话和角色卡发出的玩家消息。后台任务请用辅助档案。</p>
         </div>`;
     root.append(panel);
-    installPanel(panel, context, notify);
+    installPanel(panel, context, notify, manage);
     const profiles=createProfiles(context);
     tasks=createTasks({context,execute:auxiliary,changed:state=>drawTasks(panel,tasks,state)});
     const taskPanel=installTasks(panel,{context,profiles,tasks,manage});
     window.AGYLocal=Object.freeze({
-        version:'1.4.3',
+        version:'1.6.2',
         route:tasks.route,
         run:async (task,messages,options)=>(await tasks.run(task,messages,options)).content,
     });
@@ -359,7 +502,7 @@ function mount() {
         scope = crypto.randomUUID();
         discard();
         setIndicator('已重置','idle');
-        notify('本机会话已关闭，下轮将按酒馆上下文重建。');
+        notify('本机会话已关闭，已保留学习记录。下轮将按酒馆上下文重建。');
     });
     let checking=false, quotaTime=0;
     async function refreshQuota() {

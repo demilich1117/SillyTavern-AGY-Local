@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { adaptKok, decodeKok, transformedInput } from './kok.mjs';
 import { capacity, compact, preferences, splitPrompt, sumUsage } from './capacity.mjs';
+import { adaptiveReason, adaptiveState, explainChange, followHistory, limitFor, longLayout, snapshot } from './reuse.mjs';
+import { fixedSections, remember } from './fixed.mjs';
 
 export class UserError extends Error {
     constructor(message, status = 422) {
@@ -39,7 +41,9 @@ function kokCall(func, ...args) {
 
 function historyBounds(body, plan) {
     const hint = body.historyHint;
-    if (!hint || body.type !== 'normal' || body.processing === 'single') return;
+    // A replacement still starts a fresh session. Save its verified history
+    // without this turn's tail so the next normal input can follow the new reply.
+    if (!hint || !['normal','regenerate','swipe'].includes(body.type) || body.processing === 'single') return;
     const {start, end, count} = hint;
     if (![start,end,count].every(Number.isInteger) || start<0 || start>=end || end>count) return;
     // KOK can add an initial system contract to a chat with no leading system message.
@@ -47,7 +51,8 @@ function historyBounds(body, plan) {
     if (shift !== 0 && !(shift === 1 && (plan.output || plan.immersion) &&
         plan.messages[0].role === 'system' && plan.messages[1]?.role !== 'system')) return;
     if (plan.messages[end-1+shift]?.role !== 'user') return;
-    return {start:start+shift,end:end+shift,compactFrom:Number.isInteger(hint.compactFrom) ? hint.compactFrom+shift : null};
+    const compactFrom = body.type === 'normal' && Number.isInteger(hint.compactFrom) ? hint.compactFrom+shift : null;
+    return {start:start+shift,end:end+shift,compactFrom};
 }
 
 function prepare(body, processMessages) {
@@ -59,29 +64,39 @@ function prepare(body, processMessages) {
     const plan = kokCall(adaptKok, body, body.kokMode === 'native');
     const settings = preferences(body.settings);
     const history = historyBounds(body, plan);
+    const long=longLayout(body,history,plan,settings);
     const process = rows => processMessages(rows.map(normalize), body).map(normalize);
     // ST strict processing folds the trailing system instructions into the last player line.
     // Determine the digest before that merge, but send the complete, original ordering.
     const messages = process(history ? plan.messages.slice(0,history.end) : plan.messages);
-    const raw = plan.promptMessages ?? plan.messages;
+    const source = plan.promptMessages ?? plan.messages;
+    // Mark EJS slots before the host merges adjacent system rows. A later
+    // replacement always refers to a label present in the initial prompt.
+    const raw = long?.templates.size ? source.map((m,i)=>long.templates.has(i)
+        ? {...m,content:'[动态系统段 '+(i+1)+']\n'+normalize(m).content+'\n[动态系统段 '+(i+1)+' 结束]'} : m) : source;
     const promptMessages = plan.promptMessages || history ? process(raw) : messages;
     const omit = (index,count) => process([...raw.slice(0,index), ...raw.slice(index+count)]);
     requireThat(messages.some(m => m.content.trim()), '没有可发送的文字。');
     const actor = name(body.actor), player = name(body.player);
     const hint=body.historyHint;
+    const proof=settings.fixedReuse && long && hint.long.fixed;
+    const profile=typeof proof?.profile==='string' && /^[a-f0-9]{64}$/.test(proof.profile) &&
+        /^[a-f0-9]{64}$/.test(hint.presetRevision) ? hash([proof.profile,hint.presetRevision,actor,body.processing]) : undefined;
     const speaker=history && ['field','content'].includes(hint?.speaker) ? hint.speaker : 'none';
     const scope={
         '聊天或角色变化':hash([body.scope,actor,player,body.groups]),
         '模型变化':hash(body.model),
         '预设或消息格式变化':hash([body.processing,hint?.presetRevision,speaker]),
         'KOK 设置变化':hash([plan.input,plan.output,plan.strict,plan.immersion,plan.native,hint?.obfuscation]),
-        '会话选项变化':hash([settings.trimSpaces,settings.overflow]),
+        '会话选项变化':hash([settings.trimSpaces,settings.overflow,settings.reuseMode,settings.fixedReuse,settings.adaptiveReuse]),
+        '角色卡或固定提示来源变化':profile,
     };
     const index=history?.end-1;
     const mask=history && typeof hint.playerHash==='string' && /^[a-f0-9]{64}$/.test(hint.playerHash) &&
         transformedInput(plan.messages[index],hint.obfuscation,player)
         ? {index,digest:hint.playerHash} : undefined;
-    return { actor, player, messages, promptMessages, plan, scope, settings, history, omit, process, speaker, mask };
+    return { actor, player, messages, promptMessages, plan, scope, settings, history, omit, process, speaker, mask, long, normalize, raw,
+        profile, fixed:profile && proof.spans };
 }
 
 function nativeInstructions({ material, output, immersion }) {
@@ -95,16 +110,23 @@ function nativeInstructions({ material, output, immersion }) {
     return steps.join('\n');
 }
 
-function render(turn, type, offset) {
+function render(turn, type, offset, fixed) {
     const header = offset ? '同一聊天的新增内容。沿用之前的设定，注意本轮指令。'
         : '你正在 SillyTavern 的纯文本会话中。请根据下列按原顺序排列的设定和对话执行本轮任务。' +
             (turn.plan.native ? '不要操作计算机。' : '不要操作计算机或调用工具。');
-    const lines = turn.promptMessages.slice(offset).map(({role, name, content}) =>
+    const lines = (fixed?.messages??turn.promptMessages).slice(offset).map(({role, name, content}) =>
         '[' + role + (name ? ' · ' + name : '') + ']\n' + content);
     const reminder = turn.plan.native ? '\n' + nativeInstructions(turn.plan) :
         turn.plan.output ? ' 本轮交付请按前述 [[KOK_EMIT_1]] 标记和 JSON 格式提交' +
         (turn.plan.immersion ? ' status、content。' : ' content。') : '';
-    return [header, '角色 ' + (turn.actor || '未命名') + ' ｜ 用户 ' + (turn.player || '未命名'),
+    const changes=offset ? (turn.updates??[]).map(({index,content})=>content.trim()
+        ? '[动态系统段 '+index+' 更新，完整替换该段旧值]\n'+content+'\n[动态系统段 '+index+' 结束]'
+        : '[动态系统段 '+index+' 已清空，不再沿用该段旧值]') : [];
+    if (turn.long && turn.settings.reuseMode==='dynamic') {
+        changes.push('[本轮提示范围]\n输入前紧邻的临时系统注入及尾部提示仅对当轮有效，不沿用上轮临时内容。');
+    }
+    if (fixed?.instruction) changes.push(fixed.instruction);
+    return [header, '角色 ' + (turn.actor || '未命名') + ' ｜ 用户 ' + (turn.player || '未命名'), ...changes,
         ...lines, '[本轮操作]\n' + actions[type] + (turn.history && turn.history.end < turn.plan.messages.length
             ? ' 本轮尾部提示只用于当前回复，同类要求以本轮提供的内容为准。' : '') +
         ' 直接交付所需内容，保留指定格式。' + reminder].join('\n\n');
@@ -128,7 +150,17 @@ function rebuildReason(last, turn, type, fallback) {
     if (type !== 'normal') return ({continue:'续写', regenerate:'重生成', swipe:'滑动候选', impersonate:'代写'})[type];
     if (!last || last.fresh) return fallback || '首次发送';
     for (const key of Object.keys(turn.scope)) if (last.scope[key]!==turn.scope[key]) return key;
-    if (last.rounds >= turn.settings.maxRounds) return '到达轮数上限';
+    if (last.rounds >= limitFor(turn.settings)) return turn.settings.reuseMode ? '按最新摘要重建' : '到达轮数上限';
+    const why=adaptiveReason(last,turn);
+    if (why) {
+        turn.diagnostic=why;
+        return '按最新摘要重建';
+    }
+    const follow=followHistory(last,turn);
+    if (follow) {
+        Object.assign(turn,follow);
+        return follow.reason;
+    }
     let {messages,promptMessages}=turn;
     const n=last.count;
     if (n>=messages.length || n>=promptMessages.length || !messages.slice(n).some(m=>m.role==='user')) return '缺少连续的新输入';
@@ -151,13 +183,14 @@ function rebuildReason(last, turn, type, fallback) {
 
 function acceptedHistory(turn, type, visible) {
     const {settings,actor,speaker,process,mask}=turn;
+    let reply;
     const rows=mask ? process(marked(turn.plan.messages.slice(0,turn.history.end),mask)) : turn.messages.slice();
     if (type==='continue' && rows.at(-1).role==='assistant') {
         const last=rows.at(-1);
         const text=last.content+visible;
         rows[rows.length-1]={...last,content:settings.trimSpaces ? text.trim() : text};
     } else {
-        const reply={role:'assistant',name:'',content:settings.trimSpaces ? visible.trim() : visible};
+        reply={role:'assistant',name:'',content:settings.trimSpaces ? visible.trim() : visible};
         // In ST 1.19.1, names_behavior can prefix the content or set the
         // sanitized completion name. Apply the same post-processing to the
         // predicted speaker field without accepting arbitrary name changes.
@@ -165,22 +198,53 @@ function acceptedHistory(turn, type, visible) {
         if (speaker==='field' && actor) reply.name=actor.replace(/[^a-zA-Z0-9_]/g,'_').slice(0,64);
         rows.push(reply.name ? process([reply]).at(-1) : reply);
     }
-    return {mask,count:rows.length,digest:hash(rows),beforeAnswer:hash(rows.slice(0,-1))};
+    const view=snapshot(turn,reply);
+    return {mask,count:rows.length,digest:hash(rows),beforeAnswer:hash(rows.slice(0,-1)),view};
 }
 
 function planPrompt(turn, type, last, reason) {
     const {plan,settings,history}=turn;
     const full=render(turn,type,0);
     const extra=plan.material ? Buffer.byteLength(JSON.stringify(plan.material)) : 0;
-    const fullBytes=Buffer.byteLength(full)+extra;
+    let fullBytes=Buffer.byteLength(full)+extra;
     const reuse=!reason;
-    let prompt=reuse ? render(turn,type,last.count) : full;
-    const size=Buffer.byteLength(prompt)+extra;
+    const offset=reuse ? turn.offset??last.count : 0;
+    let prompt=reuse ? render(turn,type,offset) : full;
+    let size=Buffer.byteLength(prompt)+extra;
+    let fixedNote='';
+    const fixed=fixedSections(turn,offset,last?.definitions,turn.observations);
+    turn.learned=fixed?.learned;
+    turn.definitions=reuse ? last.definitions : undefined;
+    if (fixed?.messages) {
+        const marked=render(turn,type,offset,fixed);
+        const bytes=Buffer.byteLength(marked)+extra;
+        // Never cause a split or a compaction just to establish references.
+        const canLearn=reuse && fixed.added && last.rounds+1<limitFor(settings) && bytes<fullBytes;
+        if (bytes<=capacity && (!reuse || bytes<size || canLearn)) {
+            fixedNote=[fixed.references && '原位引用 '+fixed.references+' 条固定提示'+(size>bytes?'，少发 '+(size-bytes)+' B':''),
+                fixed.added && '已标记 '+fixed.added+' 条固定提示原文'].filter(Boolean).join(' · ');
+            if (!reuse) fullBytes=bytes;
+            turn.definitions=new Map([...(turn.definitions??[]),...fixed.definitions]);
+            prompt=marked;
+            size=bytes;
+        }
+    }
+    if (reuse && turn.updates?.length && size>=fullBytes) {
+        turn.diagnostic='已按当前设定完整重建';
+        return planPrompt(turn,type,last,'动态更新不小于全量');
+    }
     const metrics={reason:reason||'沿用会话', fullBytes, sentBytes:size, limit:capacity,
-        round:reuse ? last.rounds+1 : 1, maxRounds:settings.maxRounds, idleMinutes:settings.idleMinutes,
+        round:reuse ? last.rounds+1 : 1, maxRounds:limitFor(settings), idleMinutes:settings.idleMinutes,
         parts:1, dropped:reuse ? last.dropped ?? 0 : 0, tail:history ? plan.messages.length-history.end : 0};
+    const detail=turn.diagnostic ?? (['设定或历史内容变化','上次回复与酒馆记录不同','缺少连续的新输入'].includes(reason)
+        ? explainChange(last,turn) : null);
+    const bounds=!history ? '未确认历史边界，按完整消息核对' :
+        settings.reuseMode && !turn.long ? '未取得原始聊天校验信息，仅严格核对' : '';
+    const world=!reuse && turn.long?.worldSlots.size ? '已识别 '+turn.long.worldSlots.size+' 段世界书关联提示' : '';
+    const learning=fixed?.observing ? fixed.observing+' 条提示继续观察，已发原文' : '';
+    metrics.diagnostic=[detail || (turn.long && !reuse ? '使用酒馆当前的历史和摘要' : ''),world,fixedNote,learning,bounds].filter(Boolean).join(' · ');
     const reject=message=>{throw Object.assign(new UserError(message),{metrics:{...metrics,sentBytes:0,parts:0}});};
-    if (size<=capacity) return {metrics,parts:[{prompt}]};
+    if (size<=capacity) return {reuse,metrics,parts:[{prompt}]};
     const warning='本轮提示 '+size+' 字节，超过 188000 字节上限。';
     if (reuse) reject(warning+'请缩短本轮输入或尾部提示。');
     if (settings.overflow==='compact') {
@@ -189,7 +253,7 @@ function planPrompt(turn, type, last, reason) {
         prompt=cut.prompt;
         metrics.sentBytes=Buffer.byteLength(prompt)+extra;
         metrics.dropped=cut.dropped;
-        return {metrics,parts:[{prompt}]};
+        return {reuse,metrics,parts:[{prompt}]};
     }
     if (settings.overflow==='split') {
         if (plan.input || plan.output || plan.immersion) reject(warning+'KOK 工具或沉浸模式不支持分片。');
@@ -197,18 +261,36 @@ function planPrompt(turn, type, last, reason) {
         if (!parts) reject(warning+'需要超过 6 片，请缩短上下文。');
         metrics.parts=parts.length;
         metrics.sentBytes=parts.reduce((sum,p)=>sum+Buffer.byteLength(p.prompt),0);
-        return {metrics,parts};
+        return {reuse,metrics,parts};
     }
     reject(warning+'请精简上下文或在扩展中选择超限处理。没有分片或重发。');
 }
 
 // Only retain digests of accepted history, never a local copy of the conversation.
 export class Conversation {
-    constructor(driver, idleMs = 30 * 60_000, processMessages = messages => messages) {
+    constructor(driver, idleMs = 30 * 60_000, processMessages = messages => messages, learning) {
         this.driver = driver;
         this.processMessages = processMessages;
         this.idleMs = idleMs;
         this.seen = new Map();
+        this.learning = learning;
+        this.profiles = learning?.profiles ?? new Map();
+    }
+
+    learningStatus() {
+        return {count:this.profiles.size,available:this.learning?.available===true};
+    }
+
+    async forget() {
+        return this.exclusive(async () => {
+            try {
+                if (this.learning) await this.learning.clear();
+                else this.profiles.clear();
+            } catch {
+                throw new UserError('本地学习文件无法清空，请检查酒馆用户目录的写入权限。',500);
+            }
+            return {ok:true,...this.learningStatus()};
+        });
     }
 
     async reset(reason = '手动重置') {
@@ -249,16 +331,37 @@ export class Conversation {
             if (this.seen.has(body.turn)) throw new UserError('该轮已处理，未重复请求。', 409);
             signal.throwIfAborted();
             const turn = prepare(body, this.processMessages);
+            turn.observations=this.profiles.get(turn.profile);
             const {scope, plan, settings} = turn;
             if (this.session && !this.alive()) await this.reset('连接已断开');
             const last=this.session;
-            const reason=rebuildReason(last,turn,body.type,this.resetReason);
-            const reuse=!reason;
-            const {parts,metrics}=planPrompt(turn,body.type,last,reason);
+            const planned=rebuildReason(last,turn,body.type,this.resetReason);
+            const {reuse,parts,metrics}=planPrompt(turn,body.type,last,planned);
+            if (!reuse && turn.observations?.size && turn.learned?.size && this.learning?.available) {
+                metrics.diagnostic+=' · 已匹配本地学习记录';
+            }
+            const reason=metrics.reason;
             this.seen.set(body.turn, now);
             if (this.seen.size > 256) this.seen.delete(this.seen.keys().next().value);
             const model = body.model === 'agy-default' ? '' : body.model;
             let usage, result, submittedBytes=0;
+            const reports=parts.length>1 && {inputTokens:0,cachedReadTokens:0,cachedWriteTokens:0,totalTokens:0};
+            function addUsage(part) {
+                usage=sumUsage(usage,part);
+                if (reports && part) for (const key of Object.keys(reports)) {
+                    if (Number.isSafeInteger(part[key]) && part[key]>=0) reports[key]++;
+                }
+            }
+            function finalUsage() {
+                if (!reports) return usage;
+                // Never combine input and cache counts from different subsets of calls.
+                if (metrics.calls && reports.totalTokens!==parts.length) metrics.partialUsage=true;
+                if (!usage) return;
+                for (const key of Object.keys(reports)) {
+                    if (reports[key] !== (key==='totalTokens' ? parts.length : metrics.calls)) delete usage[key];
+                }
+                return Object.keys(usage).length ? usage : undefined;
+            }
             const elapsed=()=>Math.max(0,Date.now()-now);
             metrics.calls=0;
             metrics.stage='连接';
@@ -274,7 +377,7 @@ export class Conversation {
                 session.idleMs = body.settings?.idleMinutes !== undefined ? settings.idleMinutes*60_000 : this.idleMs;
                 const buffered = parts.length>1 || Boolean(plan.native) || plan.output || plan.immersion || !body.stream;
                 metrics.stage='生成';
-                emit({ event:'start', v:'1.4.3', reuse, buffered, native:Boolean(plan.native), input:plan.input,
+                emit({ event:'start', v:'1.6.2', reuse, buffered, native:Boolean(plan.native), input:plan.input,
                     output:plan.output, model:session.currentModel||model, metrics:{...metrics} });
                 for (const {prompt,ack} of parts) {
                     signal.throwIfAborted();
@@ -288,8 +391,7 @@ export class Conversation {
                             if (!buffered) emit({event:'text', delta});
                         },
                     });
-                    if (parts.length>1 && result.usage?.totalTokens == null) metrics.partialUsage=true;
-                    usage=sumUsage(usage,result.usage);
+                    addUsage(result.usage);
                     signal.throwIfAborted();
                     requireThat(result.stopReason === 'end_turn', '回复未正常结束。');
                     if (ack) requireThat(result.text.trim()===ack,'分片回执不匹配，已停止后续请求。');
@@ -303,20 +405,22 @@ export class Conversation {
                 const blocked = receipt?.status && receipt.status !== 'completed';
                 if (!blocked && body.type !== 'impersonate') {
                     Object.assign(session,{scope,...acceptedHistory(turn,body.type,visible),
-                        rounds:metrics.round,dropped:metrics.dropped});
+                        rounds:metrics.round,dropped:metrics.dropped,definitions:turn.definitions,
+                        adaptive:adaptiveState(last,turn,usage,metrics)});
+                    if (body.type==='normal' && metrics.parts===1 && !metrics.dropped && turn.learned?.size) {
+                        remember(this.profiles,turn.profile,turn.learned);
+                        await this.learning?.save();
+                    }
+                    if (this.learning && settings.fixedReuse) metrics.learning=this.learningStatus();
                 } else await this.reset(blocked?'上次未完成':'代写结束');
                 metrics.stage=blocked ? '未完成' : '已返回';
                 metrics.totalMs=elapsed();
-                if (metrics.partialUsage && usage) delete usage.totalTokens;
-                emit({event:'done', ...(buffered ? {answer} : {}), usage, metrics, blocked:Boolean(blocked),
+                emit({event:'done', ...(buffered ? {answer} : {}), usage:finalUsage(), metrics, blocked:Boolean(blocked),
                     ...(plan.native ? { read:result.read === true, submitted:Boolean(result.receipt) } : {}) });
             } catch (err) {
                 if (err instanceof Error && Object.isExtensible(err)) {
-                    err.usage=sumUsage(usage,err.usage);
-                    if (parts.length>1 && err.usage && (metrics.partialUsage || !result || metrics.calls>1)) {
-                        metrics.partialUsage=true;
-                        delete err.usage.totalTokens;
-                    }
+                    addUsage(err.usage);
+                    err.usage=finalUsage();
                     err.metrics={...metrics,sentBytes:submittedBytes,totalMs:elapsed()};
                 }
                 await this.reset('上一轮取消或失败');

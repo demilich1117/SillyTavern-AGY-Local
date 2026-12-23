@@ -169,6 +169,49 @@ test('分片只收到部分用量时标明缺失，不以单片 Token 冒充总�
     assert.equal(done.event,'done');
     assert.equal(done.metrics.calls,2);
     assert.equal(done.metrics.partialUsage,true);
-    assert.equal(done.usage.inputTokens,7);
-    assert.equal(done.usage.totalTokens,undefined);
+    assert.equal(done.usage,undefined);
+});
+
+function splitReports(t,first,second) {
+    const {run,driver}=setup(t);
+    let calls=0;
+    driver.send=async ()=>{
+        const usage=++calls===1 ? first : second;
+        if (usage instanceof Error) throw usage;
+        return {text:calls===1?'[[AGY_NEXT_1]]':'最后回复',stopReason:'end_turn',usage};
+    };
+    return run([user('长'.repeat(63000))],{settings:{overflow:'split'}});
+}
+
+test('分片按字段核对输入和缓存，保留完整总量、零值及其他用量',async t=>{
+    const first={inputTokens:5,cachedWriteTokens:0,totalTokens:10,outputTokens:3};
+    const second={cachedReadTokens:7,cachedWriteTokens:2,totalTokens:12};
+    const done=(await splitReports(t,first,second)).at(-1);
+    assert.deepEqual(done.usage,{cachedWriteTokens:2,totalTokens:22,outputTokens:3});
+    assert.ok(!done.metrics.partialUsage);
+    const complete=(await splitReports(t,{...first,cachedReadTokens:0},
+        {inputTokens:2,cachedReadTokens:0,totalTokens:12})).at(-1);
+    assert.deepEqual(complete.usage,{inputTokens:7,cachedReadTokens:0,totalTokens:22,outputTokens:3});
+});
+
+test('分片中途失败时核对已调用分片的缓存，末片异常仍可报告完整总量',async t=>{
+    const first={inputTokens:5,cachedReadTokens:4,cachedWriteTokens:3,totalTokens:10};
+    await assert.rejects(splitReports(t,Object.assign(new Error('首片失败'),{usage:first})),error=>{
+        assert.equal(error.metrics.calls,1);
+        assert.equal(error.metrics.partialUsage,true);
+        assert.deepEqual(error.usage,{inputTokens:5,cachedReadTokens:4,cachedWriteTokens:3});
+        return true;
+    });
+    const failure=Object.assign(new Error('末片失败'),{usage:{inputTokens:0,cachedWriteTokens:1,totalTokens:12}});
+    await assert.rejects(splitReports(t,first,failure),error=>{
+        assert.equal(error,failure);
+        assert.deepEqual(error.usage,{inputTokens:5,cachedWriteTokens:4,totalTokens:22});
+        assert.ok(!error.metrics.partialUsage);
+        return true;
+    });
+    await assert.rejects(splitReports(t,first,new Error('断开')),error=>{
+        assert.equal(error.usage,undefined);
+        assert.equal(error.metrics.partialUsage,true);
+        return true;
+    });
 });

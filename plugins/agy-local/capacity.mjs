@@ -8,6 +8,9 @@ export function preferences(raw) {
         idleMinutes: between(raw?.idleMinutes, 30, 240),
         overflow: ['compact', 'split'].includes(raw?.overflow) ? raw.overflow : 'stop',
         trimSpaces: raw?.trimSpaces === true,
+        ...(['memory','dynamic'].includes(raw?.reuseMode) ? {reuseMode:raw.reuseMode} : {}),
+        ...(raw?.reuseMode==='dynamic' && raw.adaptiveReuse===true ? {adaptiveReuse:true} : {}),
+        ...(raw?.reuseMode==='dynamic' && raw.fixedReuse===true ? {fixedReuse:true} : {}),
     };
 }
 

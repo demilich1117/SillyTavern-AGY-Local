@@ -148,7 +148,7 @@ async function convert(response, request, notify, ctrl, report) {
 
 // This wrapper is registered before APP_READY. KOK's own wrapper remains the
 // outer consumer and keeps control over inspection, drafts, errors and final SSE.
-export function connect({next, origin, headers, notify, consume, track, observe, getTasks}) {
+export function connect({next, origin, headers, notify, consume, track, observe, getTasks, afterTemplates}) {
     async function post(path, body, signal) {
         const csrf = new Headers(headers()).get('x-csrf-token');
         const response = await next(endpoint + path, {method:'POST', redirect:'error', cache:'no-store',
@@ -224,7 +224,7 @@ export function connect({next, origin, headers, notify, consume, track, observe,
                 return Response.json({data});
             }
             const session = consume(body);
-            if (!session || !types.has(body.type)) return reject('本机 AGY 仅接收手动主聊天。请在角色聊天中发送，后台任务需独立连接。',403);
+            if (!session || !types.has(body.type)) return reject('AGY 未识别到本轮主聊天。角色卡请先发送玩家消息再触发回复，后台任务请用辅助档案。',403);
             if (body.n>1 || body.enable_web_search || body.request_images || body.json_schema || body.response_format ||
                 body.responseSchema || body.responseMimeType || body.__blueprint_tool_input) {
                 return reject('请选择单条文字回复并关闭搜索、生图、结构化输出和其他工具。');
@@ -239,6 +239,10 @@ export function connect({next, origin, headers, notify, consume, track, observe,
             signal?.throwIfAborted();
             report = observeTurn(observe, data, ctrl, signal);
             track(ctrl);
+            if (data.settings?.reuseMode && afterTemplates) {
+                await afterTemplates(data);
+                ctrl.signal.throwIfAborted();
+            }
             notify('正在准备 AGY 会话…');
             const response = await post('turn', data, ctrl.signal);
             if (!response.headers.get('content-type')?.includes('application/x-ndjson')) {

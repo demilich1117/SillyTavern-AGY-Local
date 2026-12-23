@@ -32,12 +32,12 @@ test('仅本机同源默认用户，拒绝跨站、转发、无用户和非回�
         assert.equal(localOnly({...request(),...extra}),false);
 });
 
-test('未接入辅助驱动时提供四个主操作，未知错误不会把 CLI 原文带到浏览器', async () => {
+test('未接入辅助驱动时只提供主操作和学习管理，未知错误不会把 CLI 原文带到浏览器', async () => {
     const endpoints = new Map();
     let calls = 0;
     const conversation = { async run(){calls++;throw new Error('sensitive');} };
     mount({post:(path,fn)=>endpoints.set(path,fn)},conversation);
-    assert.deepEqual([...endpoints.keys()].sort(), ['/models','/quota','/reset','/turn']);
+    assert.deepEqual([...endpoints.keys()].sort(), ['/forget','/learning','/models','/quota','/reset','/turn']);
     for (const [req,status] of [[request({origin:'null'}),403],[{...request(),body:{input:'x'.repeat(2000001)}},413],[request(),502]]) {
         const res = response();
         await endpoints.get('/turn')(req,res);
@@ -65,6 +65,28 @@ test('浏览器提前断开会终止当前 ACP 操作', async () => {
     await endpoints.get('/turn')(request(),res);
     assert.equal(observed.aborted,true);
     assert.equal(res.value,undefined);
+});
+
+test('学习状态和清除均遵守本机账号检查，仅提供汇总值',async()=>{
+    const endpoints=new Map();
+    let clears=0;
+    const conversation={
+        learningStatus:()=>({count:1,available:true}),
+        async forget(){clears++;return {ok:true,count:0,available:true};},
+    };
+    mount({post:(path,fn)=>endpoints.set(path,fn)},conversation);
+    for(const path of ['/learning','/forget']){
+        for (const req of [request({origin:'null'}),{...request(),user:{profile:{handle:'guest'}}}]) {
+            const res=response();
+            await endpoints.get(path)(req,res);
+            assert.equal(res.code,403);
+        }
+        assert.equal(clears,0);
+        const ok=response();
+        await endpoints.get(path)(request(),ok);
+        assert.deepEqual(ok.value,path==='/learning'?{count:1,available:true}:{ok:true,count:0,available:true});
+    }
+    assert.equal(clears,1);
 });
 
 test('配额只保留模型池、时间窗口、可用比例及刷新时间', () => {

@@ -45,7 +45,7 @@ test('预检不落盘，只安装清单中的前后端文件，重复安装零�
     assert.ok(isTavern(target));
     const plan = planInstall(pack, target);
     assert.equal(plan.version, JSON.parse(bytes(join(source, manifest))).version);
-    assert.deepEqual([plan.changed, plan.configChanged], [17, true]);
+    assert.deepEqual([plan.changed, plan.configChanged], [payload.length, true]);
     assert.deepEqual(list(target), before);
     assert.equal(bytes(yaml).toString(), config);
     plan.apply();

@@ -133,7 +133,7 @@ test('面板只观察本地手动轮次的元数据和首次可见文本事件�
                 throw new Error('坏掉的计数器');
             },
             next: path => path === endpoint + 'models' ? Response.json({ models }) : ndjson([
-                { event: 'start', v: '1.4.3', buffered: !stream, model: 'real-model', metrics: { sentBytes: 500 },
+                { event: 'start', v: '1.6.2', buffered: !stream, model: 'real-model', metrics: { sentBytes: 500 },
                     messages: body().messages },
                 ...(stream ? ['', answer.slice(0, 3), answer.slice(3)].map(delta => ({ event: 'text', delta })) : []),
                 { event: 'done', usage, metrics: { totalMs: 200 }, ...(!stream ? { answer: { content: answer } } : {}) },
@@ -150,7 +150,7 @@ test('面板只观察本地手动轮次的元数据和首次可见文本事件�
         assert.deepEqual(sent.historyHint, permit.historyHint);
         assert.deepEqual(seen.map(item => item.part.event), stream ? ['start', 'text', 'done'] : ['start', 'done']);
         assert.equal(seen[0].part.model, 'real-model');
-        assert.equal(seen[0].part.v, '1.4.3');
+        assert.equal(seen[0].part.v, '1.6.2');
         assert.deepEqual(seen[0].part.metrics, { sentBytes: 500 });
         assert.deepEqual(seen.at(-1).part.metrics, { totalMs: 200 });
         assert.deepEqual(seen.at(-1).part.usage, usage);
@@ -261,6 +261,7 @@ test('原生请求不接受旧服务端的文本转换，显式选文字兼容�
 
 async function panelFixture(t) {
     const ui = {}, listeners = {}, events = {}, sent = [];
+    const textarea = { id: 'send_textarea', value: '' };
     let saved = 0;
     const ctx = {
         mainApi: 'openai', characterId: 1, chatCompletionSettings: body({ custom_model: 'gemini-local' }), extensionSettings: {},
@@ -280,7 +281,8 @@ async function panelFixture(t) {
         replaceChildren(...nodes) { this.children = nodes; },
     });
     const page = {
-        getElementById: id => id === 'kok-envelope-settings' && ctx.extensionSettings.keep_on_keeping_on ? {} : null,
+        getElementById: id => id === 'send_textarea' ? textarea :
+            id === 'kok-envelope-settings' && ctx.extensionSettings.keep_on_keeping_on ? {} : null,
         querySelector: () => ({ append() {} }),
         addEventListener(key, fn) { listeners[key] = fn; },
         createElement: element,
@@ -291,7 +293,7 @@ async function panelFixture(t) {
             assert.equal(path, endpoint + 'turn');
             sent.push(JSON.parse(options.body));
             return ndjson([
-                { event: 'start', buffered: true, v: '1.4.3', model: 'active-model', metrics: {
+                { event: 'start', buffered: true, v: '1.6.2', model: 'active-model', metrics: {
                     limit: 188000, fullBytes: 170000, sentBytes: 170000, round: 1, maxRounds: 48, reason: '首次发送',
                 } },
                 { event: 'done', answer: { content: '隐藏的正文' }, metrics: { firstMs: 100, totalMs: 1200 },
@@ -309,18 +311,167 @@ async function panelFixture(t) {
     }
     await import('../public/scripts/extensions/third-party/agy-local/index.js?test=' + randomUUID());
     await events.APP_READY();
-    async function arm(change = {}) {
-        listeners.click({ isTrusted: true, target: { closest: () => true } });
-        await events.GENERATION_AFTER_COMMANDS('normal', {}, false);
+    function click(selector, isTrusted = true) {
+        listeners.click({ type: 'click', isTrusted, target: { closest: query => query.split(',').includes(selector) } });
+    }
+    async function begin(type = 'normal', options = {}, dry = false) {
+        await events.GENERATION_STARTED?.(type, options, dry);
+        await events.GENERATION_AFTER_COMMANDS(type, options, dry);
+    }
+    function append(message = { is_user: true, name: '雨', mes: prompt }) {
+        ctx.chat.push(message);
+        events.MESSAGE_SENT?.(ctx.chat.length - 1, 'extension');
+    }
+    async function ready(type = 'normal', change = {}, stream = false) {
         const settings = ctx.chatCompletionSettings;
         Object.assign(settings, change);
-        const data = body({ __agyLocal: undefined, custom_url: settings.custom_url, model: settings.custom_model,
+        const data = body({ type, __agyLocal: undefined, stream, custom_url: settings.custom_url, model: settings.custom_model,
             custom_prompt_post_processing: settings.custom_prompt_post_processing });
         await events.CHAT_COMPLETION_SETTINGS_READY(data);
         return init(data);
     }
-    return { client, ui, ctx, sent, events, arm, saves: () => saved };
+    async function arm(change = {}, stream=false) {
+        click('#send_but');
+        await begin();
+        return ready('normal', change, stream);
+    }
+    return { client, ui, ctx, sent, events, arm, textarea, click, begin, append, ready, saves: () => saved };
 }
+
+test('角色卡先写玩家楼再 /trigger，或先填框触发发送再写楼，每条只提交一次', async t => {
+    const { client, ctx, sent, events, textarea, click, begin, append, ready } = await panelFixture(t);
+    for (const fill of [false, true]) {
+        if (fill) {
+            textarea.value = '由酒馆正则或宏替换的原文';
+            click('#send_but', false);
+        } else append();
+        await begin();
+        if (fill) {
+            textarea.value = '';
+            append();
+        }
+        const aux = body({ __agyLocal: undefined, custom_url: 'agy-local://aux/table' });
+        await events.CHAT_COMPLETION_SETTINGS_READY(aux);
+        assert.equal(aux.__agyLocal, undefined);
+        const req = await ready('normal', {}, fill);
+        assert.equal((await client.fetch(generate, req)).status, 200);
+        assert.equal((await client.fetch(generate, req)).status, 403);
+        events.GENERATION_ENDED();
+        await begin();
+        assert.equal((await client.fetch(generate, await ready())).status, 403);
+        events.GENERATION_ENDED();
+        ctx.chat.push({is_user:false,mes:answer});
+    }
+    assert.deepEqual(sent.map(s=>[s.type,s.stream]), [['normal',false],['normal',true]]);
+    assert.doesNotMatch(JSON.stringify(sent), /由酒馆正则/);
+});
+
+test('只有当前聊天的真实新增玩家楼可配对普通生成，后台、过期、取消或换聊不借用', async t => {
+    const { client, ctx, sent, events, textarea, click, begin, append, ready } = await panelFixture(t);
+    const reject = async (type = 'normal') => {
+        assert.equal((await client.fetch(generate, await ready(type))).status, 403);
+        events.GENERATION_ENDED();
+    };
+    click('#send_but', false);
+    await begin();
+    await reject();
+    for (const message of [{is_user:false,mes:answer},{is_user:true,is_system:true,mes:prompt},{is_user:true,mes:'  '}]) {
+        append(message);
+        await begin();
+        await reject();
+    }
+    append();
+    await events.GENERATION_AFTER_COMMANDS('normal', {}, false); // TavernHelper 后台 generate
+    await reject();
+    append();
+    await begin();
+    await events.GENERATION_AFTER_COMMANDS('normal', {}, false); // 主聊天准备时插入另一同类请求
+    await reject();
+    for (const args of [['quiet'],['normal',{},true],['normal',{quiet_prompt:'后台'}],
+        ['normal',{automatic_trigger:true}],['impersonate'],['continue'],['swipe'],['regenerate']]) {
+        append();
+        await begin(...args);
+        await reject(args[0]);
+    }
+    append();
+    events.CHAT_CHANGED();
+    await begin();
+    await reject();
+    append();
+    await begin();
+    events.GENERATION_STOPPED();
+    await reject();
+    append();
+    await begin();
+    ctx.chat.push({is_user:false,mes:answer});
+    await reject();
+    textarea.value = prompt;
+    await begin();
+    await reject(); // 没有 MESSAGE_SENT，不能只凭输入框内容
+    textarea.value = '';
+    t.mock.timers.enable({apis:['Date'],now:100000});
+    append();
+    t.mock.timers.tick(120001);
+    await begin();
+    await reject();
+    assert.equal(sent.length,0);
+});
+
+test('角色卡写楼后切换模型、请求准备后替换末楼，都不会提交', async t => {
+    const { client, ctx, sent, events, begin, append, ready } = await panelFixture(t);
+    append();
+    ctx.chatCompletionSettings.custom_model = 'changed';
+    await begin();
+    const cancelled = await ready();
+    assert.equal(JSON.parse(cancelled.body).__agyLocalCancelled, true);
+    assert.equal((await client.fetch(generate, cancelled)).status, 422);
+    events.GENERATION_ENDED();
+    append();
+    await begin();
+    const replaced = await ready();
+    assert.ok(JSON.parse(replaced.body).__agyLocal);
+    ctx.chat[ctx.chat.length-1] = {...ctx.chat.at(-1)};
+    assert.equal((await client.fetch(generate, replaced)).status, 403);
+    assert.equal(sent.length, 0);
+});
+
+test('主题末楼重生成转发到原生按钮，允许等待确认和删除旧回复，不留下第二次许可', async t => {
+    const { client, ctx, sent, events, click, begin, ready } = await panelFixture(t);
+    t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+    ctx.chat.push({is_user:false,mes:answer});
+    ctx.Popup = { util: { popups: [] } };
+    ctx.POPUP_TYPE = { CONFIRM: 2 };
+    ctx.POPUP_RESULT = { AFFIRMATIVE: 1 };
+    for (const result of [undefined, 0, 1]) {
+        click('#chat .last_mes .cg-regenerate');
+        const dialog = { type: 2, dlg: new EventTarget() };
+        if (result !== undefined) ctx.Popup.util.popups.push(dialog);
+        t.mock.timers.tick(6500);
+        dialog.result = result;
+        ctx.Popup.util.popups.pop();
+        click('#option_regenerate', false);
+        dialog.dlg.dispatchEvent(new Event('close'));
+        await begin('regenerate');
+        if (result === 1) ctx.chat.pop();
+        assert.equal((await client.fetch(generate, await ready('regenerate'))).status, result === 1 ? 200 : 403);
+        events.GENERATION_ENDED();
+    }
+    ctx.chat.push({is_user:false,mes:answer});
+    click('#chat .last_mes .cg-regenerate');
+    click('#option_regenerate', false);
+    await begin('regenerate');
+    ctx.chat.pop();
+    assert.equal((await client.fetch(generate, await ready('regenerate'))).status,200);
+    events.GENERATION_ENDED();
+    click('#option_regenerate', false);
+    await begin('regenerate');
+    assert.equal((await client.fetch(generate, await ready('regenerate'))).status,403);
+    events.GENERATION_ENDED();
+    click('#option_regenerate');
+    await begin('regenerate');
+    assert.equal((await client.fetch(generate, await ready('regenerate'))).status,200);
+    assert.deepEqual(sent.map(s=>s.type),['regenerate','regenerate','regenerate']);
+});
 
 test('已选的本机模型在面板载入后可见，重复加载档案不增加同名模型', async t => {
     const {ui, events, sent, saves} = await panelFixture(t);
@@ -330,6 +481,54 @@ test('已选的本机模型在面板载入后可见，重复加载档案不增�
     assert.deepEqual(model.options.map(o=>o.value),['gemini-local']);
     assert.equal(sent.length,0);
     assert.equal(saves(),0);
+});
+
+test('长线模式核对实际入聊的回复，在最后一次模板渲染后定位输入，停止时不提交', async t=>{
+    const {client,ctx,sent,events,arm}=await panelFixture(t);
+    ctx.extensionSettings.agy_local={reuseMode:'dynamic'};
+    const first=await arm();
+    await client.fetch(generate,first);
+    assert.ok(sent[0].historyHint.long.through);
+    const stored={is_user:false,name:'林',mes:'入聊后保留的正文',swipe_id:0};
+    ctx.chat.push(stored);
+    events.GENERATION_ENDED();
+    ctx.chat.push({is_user:true,name:'雨',mes:prompt});
+    const next=await arm();
+    const final=JSON.parse(next.body);
+    final.messages=[final.messages[0],final.messages[1],{role:'assistant',content:stored.mes},
+        {role:'system',content:'输入前追加的 EJS 注入'},final.messages[1],{role:'system',content:'尾注'}];
+    next.body=JSON.stringify(final);
+    await client.fetch(generate,next);
+    const {long,end}=sent[1].historyHint;
+    assert.equal(end,5);
+    assert.equal(long.previous,sent[0].turn);
+    assert.equal(long.before,sent[0].historyHint.long.through);
+    assert.doesNotMatch(JSON.stringify(long),/保留的正文|钟响|注入/);
+    events.GENERATION_ENDED();
+    const pending=client.fetch(generate,await arm());
+    events.GENERATION_STOPPED();
+    await assert.rejects(pending,{name:'AbortError'});
+    assert.equal(sent.length,2);
+});
+
+test('客户端流式先解锁后渲染，只允许同一楼在收信时更新一次核对记录', async t=>{
+    const {client,ctx,sent,events,arm}=await panelFixture(t);
+    ctx.extensionSettings.agy_local={reuseMode:'dynamic'};
+    const req=await arm({},true);
+    // KOK can convert a streaming client request to a buffered inner call.
+    req.body=JSON.stringify({...JSON.parse(req.body),stream:false});
+    await client.fetch(generate,req);
+    const message={is_user:false,mes:'收信前的完整正文'};
+    ctx.chat.push(message);
+    events.GENERATION_ENDED();
+    message.mes='扩展处理后的正文';
+    events.CHARACTER_MESSAGE_RENDERED(1);
+    ctx.chat.push({is_user:true,mes:prompt});
+    const next=await arm();
+    const data=JSON.parse(next.body);
+    data.messages.push({role:'assistant',content:message.mes},{role:'user',content:prompt});
+    await client.fetch(generate,{...next,body:JSON.stringify(data)});
+    assert.equal(sent[1].historyHint.long.previous,sent[0].turn);
 });
 
 test('面板默认原生，显式按账号保存选择，切换不重发也不改变已准备的手动轮次', async t => {

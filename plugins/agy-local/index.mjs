@@ -1,5 +1,6 @@
 import { AcpDriver, findExecutable, childEnv } from './driver.mjs';
 import { Conversation, UserError } from './conversation.mjs';
+import { openLearning } from './learning.mjs';
 import { AuxiliaryQueue } from './auxiliary.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -119,6 +120,8 @@ export function mount(router, conversation, queryQuota = quota,
     }
     route('/models', async (_, signal) => ({models: await conversation.models(signal)}));
     route('/quota', (_, signal) => queryQuota(signal));
+    route('/learning', () => conversation.learningStatus());
+    route('/forget', () => conversation.forget());
     route('/reset', () => conversation.exclusive(async () => { await conversation.reset(); return {ok:true}; }));
     route('/turn', (body, signal, emit) => conversation.run(body, signal, emit));
     if (auxiliary) route('/aux', (body, signal, emit) => auxiliary.run(body, signal, emit));
@@ -129,15 +132,18 @@ let driver, conversation, auxiliary;
 export async function init(router) {
     // Use the host's own role/merge rules after decoding the local KOK envelope.
     const {getPromptNames, postProcessPrompt} = await import('../../src/prompt-converters.js');
+    const {getUserDirectories} = await import('../../src/users.js');
+    const learning = await openLearning(getUserDirectories('default-user').root);
     driver = new AcpDriver();
     conversation = new Conversation(driver, undefined, (messages, body) => {
         const names = getPromptNames({body:{char_name:body.actor, user_name:body.player, group_names:body.groups}});
         return postProcessPrompt(messages, body.processing, names);
-    });
+    }, learning);
     auxiliary = mount(router, conversation);
 }
 export async function exit() {
     clearTimeout(conversation?.timer);
     await auxiliary?.dispose();
     await driver?.dispose();
+    await conversation?.learning?.pending?.catch(()=>{});
 }

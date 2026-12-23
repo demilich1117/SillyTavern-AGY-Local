@@ -189,20 +189,20 @@ export function sameServer(a, b) {
         && a.port === b.port && a.host === b.host && JSON.stringify(a.args) === JSON.stringify(b.args);
 }
 
-export async function start(folder, server) {
+export async function start(folder, server, launch = powershell) {
     if (!isTavern(folder) || !lstatSync(join(folder,'server.js')).isFile()) throw new Error('酒馆目录已变化。');
     const args = restartArgs('node ' + server.args.join(' '), folder, server.port);
     if (!args || args.length !== server.args.length) throw new Error('不支持的启动参数。');
-    // A detached Node process loses its Windows console. Give the new server its
-    // own console so a later update can still request graceful shutdown.
-    const launched = powershell(`
+    // Keep the installer helper hidden, but leave the server's own console
+    // visible for logs and Ctrl+C, just like a normal interactive launch.
+    const launched = launch(`
         $ErrorActionPreference = 'Stop'
         $exe = $env:AGY_SETUP_NODE
         $dir = $env:AGY_SETUP_DIR
         $launch = $env:AGY_SETUP_ARGS
         $env:AGY_SETUP_NODE = $env:AGY_SETUP_DIR = $env:AGY_SETUP_ARGS = $null
         $env:NODE_ENV = 'production'
-        $child = Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList $launch -WindowStyle Hidden -PassThru
+        $child = Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList $launch -WindowStyle Normal -PassThru
         [Console]::Write($child.Id)
     `, {AGY_SETUP_NODE: process.execPath, AGY_SETUP_DIR: folder, AGY_SETUP_ARGS: args.join(' ')}, 15000);
     const pid = Number(launched.stdout);

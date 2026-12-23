@@ -175,7 +175,7 @@ class Session {
         const hello = await this.request('initialize', {
             protocolVersion: 1,
             clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-            clientInfo: { name: 'agy-local', version: '1.4.3' },
+            clientInfo: { name: 'agy-local', version: '1.6.2' },
         }, signal);
         if (hello?.protocolVersion !== 1) throw fault('ACP_PROTOCOL');
         const session = await this.request('session/new', { cwd: this.root, mcpServers: servers }, signal);

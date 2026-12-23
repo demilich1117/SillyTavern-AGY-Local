@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Conversation } from '../plugins/agy-local/conversation.mjs';
 import { preferences } from '../plugins/agy-local/capacity.mjs';
-import { historyBounds, historyRevision } from '../public/scripts/extensions/third-party/agy-local/history.js';
+import { historyBounds, historyRevision, longHistory, savedReply } from '../public/scripts/extensions/third-party/agy-local/history.js';
 import { inspectRequest, findPlayerInput, prepare, loadObfuscator, loadHost, skipHost, skipKok } from './fixtures/integrations.mjs';
 
 const system=content=>({role:'system',content});
@@ -53,8 +53,9 @@ test('只跟踪当前启用的预设模板及顺序，摘要不包含玩家或�
     assert.notEqual((await read()).presetRevision,second.presetRevision);
 });
 
-function fixture(t,{obfuscation='mars',names=0,tools=true,kokMode='native',processing='strict'}={}) {
+function fixture(t,{obfuscation='mars',names=0,tools=true,kokMode='native',processing='strict',reuseMode}={}) {
     const sent=[],scope=randomUUID();
+    let receipt;
     const settings={...preset(),names_behavior:names};
     const chat=[{name:actor,is_user:false,mes:'开场白'}];
     const mode={obfuscation,input:tools,output:tools,strictOutput:tools};
@@ -83,8 +84,9 @@ function fixture(t,{obfuscation='mars',names=0,tools=true,kokMode='native',proce
             identifier:i && i<=history.length?'chatHistory-'+i:'preset-'+i}));
         const hint=historyBounds({collection},messages,chat);
         assert.ok(hint);
-        const ctx={chatCompletionSettings:settings,extensionSettings:{keep_on_keeping_on:mode}};
-        const historyHint={...hint,...await historyRevision(ctx,messages,hint)};
+        const ctx={chat,chatCompletionSettings:settings,extensionSettings:{keep_on_keeping_on:mode}};
+        const historyHint=reuseMode ? await longHistory(ctx,messages,'normal',reuseMode,null,receipt,hint)
+            : {...hint,...await historyRevision(ctx,messages,hint)};
         changeHint?.(historyHint);
         const request={messages,type:'normal',chat_completion_source:'custom',custom_url:'agy-local://acp/v1',
             model,char_name:actor,user_name:player,custom_prompt_post_processing:processing,__agyPlayerIndex:hint.end-1};
@@ -94,15 +96,29 @@ function fixture(t,{obfuscation='mars',names=0,tools=true,kokMode='native',proce
         const obfuscator=await loadObfuscator(obfuscation);
         const plan=prepare(request,{...mode,inspection,obfuscator});
         assert.ok(plan.request,plan.reason);
-        const frames=[];
-        await conversation.run({...plan.request,historyHint,scope,turn:randomUUID(),kokMode,
+        const frames=[],turn=randomUUID();
+        await conversation.run({...plan.request,historyHint,scope,turn,kokMode,settings:{reuseMode},
             actor,player,processing:plan.request.custom_prompt_post_processing},new AbortController().signal,
         frame=>frames.push(frame));
         chat.push({is_user:false,name:actor,mes:'回信'+sent.length});
+        if (reuseMode) receipt=savedReply(chat,turn);
         return frames[0];
     }
     return {run,chat,sent,settings,conversation};
 }
+
+test('长线与 KOK 姓名字段、双工具及输入混淆共同启用时不重复提交玩家原文',{skip},async t=>{
+    for (const obfuscation of ['base64',false]) for (const kokMode of ['native','text']) {
+        const {run,sent,chat}=fixture(t,{names:1,obfuscation,kokMode,reuseMode:'dynamic'});
+        await run();
+        const next=await run();
+        assert.equal(next.reuse,true,next.metrics.diagnostic);
+        assert.doesNotMatch(sent[1].prompt,/开场白|固定设定|回信1/);
+        if (obfuscation) assert.ok(!JSON.stringify(sent).includes(original));
+        chat.at(-2).mes+='更正';
+        assert.equal((await run()).reuse,false);
+    }
+});
 
 for (const obfuscation of ['mars','pinyin','base64']) {
     test('混淆 '+obfuscation+' · 仅在比较时核对原文指纹，连续三轮只提交新输入和动态尾注',{skip},async t=>{
@@ -110,7 +126,7 @@ for (const obfuscation of ['mars','pinyin','base64']) {
             const {run,sent,conversation}=fixture(t,{obfuscation,...options});
             for (let i=0;i<3;i++) {
                 const start=await run();
-                assert.equal(start.v,'1.4.3');
+                assert.equal(start.v,'1.6.2');
                 assert.equal(start.reuse,i>0);
                 assert.equal(start.metrics.round,i+1);
                 assert.ok(start.metrics.fullBytes>120000);
