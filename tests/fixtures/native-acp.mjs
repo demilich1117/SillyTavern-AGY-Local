@@ -62,7 +62,7 @@ try {
         const { id, method, params } = JSON.parse(line);
         const ok = result => send(process.stdout, { id, result });
         if (method === 'initialize') {
-            assert.equal(params.clientInfo.version, '1.4.2');
+            assert.equal(params.clientInfo.version, '1.4.3');
             ok({ protocolVersion: 1 });
         }
         else if (method === 'session/new') {

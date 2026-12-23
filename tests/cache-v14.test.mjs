@@ -110,7 +110,7 @@ for (const obfuscation of ['mars','pinyin','base64']) {
             const {run,sent,conversation}=fixture(t,{obfuscation,...options});
             for (let i=0;i<3;i++) {
                 const start=await run();
-                assert.equal(start.v,'1.4.2');
+                assert.equal(start.v,'1.4.3');
                 assert.equal(start.reuse,i>0);
                 assert.equal(start.metrics.round,i+1);
                 assert.ok(start.metrics.fullBytes>120000);

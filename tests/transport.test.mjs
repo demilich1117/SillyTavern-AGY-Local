@@ -133,7 +133,7 @@ test('面板只观察本地手动轮次的元数据和首次可见文本事件�
                 throw new Error('坏掉的计数器');
             },
             next: path => path === endpoint + 'models' ? Response.json({ models }) : ndjson([
-                { event: 'start', v: '1.4.2', buffered: !stream, model: 'real-model', metrics: { sentBytes: 500 },
+                { event: 'start', v: '1.4.3', buffered: !stream, model: 'real-model', metrics: { sentBytes: 500 },
                     messages: body().messages },
                 ...(stream ? ['', answer.slice(0, 3), answer.slice(3)].map(delta => ({ event: 'text', delta })) : []),
                 { event: 'done', usage, metrics: { totalMs: 200 }, ...(!stream ? { answer: { content: answer } } : {}) },
@@ -150,7 +150,7 @@ test('面板只观察本地手动轮次的元数据和首次可见文本事件�
         assert.deepEqual(sent.historyHint, permit.historyHint);
         assert.deepEqual(seen.map(item => item.part.event), stream ? ['start', 'text', 'done'] : ['start', 'done']);
         assert.equal(seen[0].part.model, 'real-model');
-        assert.equal(seen[0].part.v, '1.4.2');
+        assert.equal(seen[0].part.v, '1.4.3');
         assert.deepEqual(seen[0].part.metrics, { sentBytes: 500 });
         assert.deepEqual(seen.at(-1).part.metrics, { totalMs: 200 });
         assert.deepEqual(seen.at(-1).part.usage, usage);
@@ -291,7 +291,7 @@ async function panelFixture(t) {
             assert.equal(path, endpoint + 'turn');
             sent.push(JSON.parse(options.body));
             return ndjson([
-                { event: 'start', buffered: true, v: '1.4.2', model: 'active-model', metrics: {
+                { event: 'start', buffered: true, v: '1.4.3', model: 'active-model', metrics: {
                     limit: 188000, fullBytes: 170000, sentBytes: 170000, round: 1, maxRounds: 48, reason: '首次发送',
                 } },
                 { event: 'done', answer: { content: '隐藏的正文' }, metrics: { firstMs: 100, totalMs: 1200 },

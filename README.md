@@ -2,30 +2,47 @@
 
 在 Windows 电脑上，让 SillyTavern 通过已登录的 Antigravity CLI（AGY）聊天。面板可以看剩余额度、上下文和每轮用量。填表、小剧场和总结可以各选一个模型。
 
-**[下载 1.4.2 安装包](https://github.com/demilich1117/SillyTavern-AGY-Local/releases/download/v1.4.2/AGY-Local-1.4.2.zip)** · [查看所有版本](https://github.com/demilich1117/SillyTavern-AGY-Local/releases)
+**[下载 1.4.3 安装包](https://github.com/demilich1117/SillyTavern-AGY-Local/releases/download/v1.4.3/AGY-Local-1.4.3.zip)** · [查看所有版本](https://github.com/demilich1117/SillyTavern-AGY-Local/releases)
 
 适用于**酒馆和 AGY 装在同一台电脑上**，用酒馆默认用户访问。无需填写 API 密钥，也可以不装 KOK。生成时，酒馆选中的聊天内容会经官方 CLI 发给 Google，使用你登录账号的额度。
 
 ## 一键安装
 
-先准备一台 Windows 电脑和一个能正常启动的 SillyTavern 酒馆。第一次用酒馆，请先启动一次，等网页打开后再关掉启动窗口。已有连接设置的话，先在酒馆保存当前连接档案。
+先准备一台 Windows 电脑和一个能正常启动的 SillyTavern 酒馆。第一次用酒馆，请先启动一次，等网页打开。更新前请保存连接档案，等聊天和辅助任务完成。
 
-1. **下载并解压。** 点上面的「下载 1.4.2 安装包」，右键 ZIP 选「全部提取」，放在下载目录就行。
-2. **双击 `一键安装.cmd`。** 在弹窗里选你平时用的酒馆 `Start.bat`。看一下显示的酒馆位置和将要改动的内容，确认酒馆已关闭，按回车继续。第一次使用 AGY 时，跟着浏览器提示登录 Google。
-3. **开始聊天。** 看到「安装完成」后，双击酒馆的 `Start.bat`，打开酒馆按 `Ctrl+F5` 刷新。点 **扩展 → AGY 本机对话 · ACP → 一键创建并绑定**，找个角色手动发句「你好」。
+1. **下载并解压。** 点上面的「下载 1.4.3 安装包」，右键 ZIP 选「全部提取」，放在下载目录就行。
+2. **双击 `一键安装.cmd`。** 选平时启动酒馆的 `Start.bat`，核对目录。酒馆在运行就输入 **A** 再回车，让脚本关闭、更新并重启。没在运行就按回车安装。第一次使用 AGY 时，跟着浏览器提示登录 Google。
+3. **开始聊天。** 看到「酒馆已重启」就回到原网页，按 `Ctrl+F5` 刷新。原来没开酒馆的话，先双击 `Start.bat` 启动。打开 **扩展 → AGY 本机对话 · ACP**，点「一键创建并绑定」或「重新连接」，找个角色手动发句「你好」。
 
 **已经装过也可以这样更新。** 只更新有差异的插件文件。安装时请使用正常运行酒馆的 Windows 用户。也可以把酒馆文件夹直接拖到 `一键安装.cmd` 上。
 
 > 开启服务端插件会让酒馆加载 `plugins` 目录里的其他服务端插件。请先确认都可信。安装器不会替你同意 Google 授权，也不会发送测试聊天。
 
 <details>
+<summary>酒馆正在运行时怎么选？</summary>
+
+| 提示 | 操作 |
+| --- | --- |
+| 交给安装器 | 输入 **A**。脚本先完成 CLI 和登录检查，再尝试让酒馆正常退出。 |
+| 想自己关闭 | 输入 **M**。等脚本提示后关掉酒馆启动窗口，输入 **C** 确认。只关浏览器标签页不会停止服务。 |
+| 仍有活动连接 | 等生成完成，关闭酒馆网页，输入 **R** 重试。也可以自己关闭服务后按 **C**。 |
+| 正常退出没有完成 | 建议自行关闭后按 **C**。只有脚本明确提示、且你确认空闲时才用 **F** 直接停止。尚未保存的统计可能丢失。 |
+| 不确定 | 在 A / M 选择界面直接回车取消。 |
+
+选择 A 或 M 后，脚本会核对当前 Windows 用户、Node 进程、启动时间、监听端口，并在所选酒馆的 `public` 内临时创建一个随机校验文件。文件只含随机内容，核对后移除。更新成功后，脚本在原目录通过 Node.js 在后台重启酒馆，保留已识别的启动参数并检查网页文件。无需再开第二份酒馆。若写入失败但文件已恢复，脚本会尝试重新启动原版。
+
+自动重启适用于本机回环地址、普通 HTTP、同一用户及同一个 Node.js 程序启动的 `server.js`。支持常见的端口和浏览器启动参数。遇到其他启动器、特殊参数、身份不明或权限不足时，请自行关闭并按提示检查。安装前未启动、文件和配置已是最新版时，都不会自动重启。
+
+</details>
+
+<details>
 <summary>要提前准备什么？安装器会改哪些东西？</summary>
 
-- **酒馆**需要自己准备。支持同一台电脑上的默认用户，首次启动会生成 `config.yaml`。安装器会检查你选择的目录，不会运行选中的 `Start.bat`，也不会替你关闭正在运行的酒馆。
+- **酒馆**需要自己准备。支持同一台电脑上的默认用户，首次启动会生成 `config.yaml`。`Start.bat` 用来定位文件夹，安装器不会执行这个批处理文件。
 - **Node.js 22 或更高版本**通常已随酒馆环境准备好。缺少或版本较旧时，可选用 [Windows WinGet](https://learn.microsoft.com/windows/package-manager/winget/install) 安装或升级 Node.js LTS。若无法使用 WinGet，请到 [Node.js 官网](https://nodejs.org/zh-cn/download) 安装 LTS，再重新双击脚本。用版本管理器的用户可直接切换到兼容版本。
 - **AGY CLI** 已安装时会检查版本、ACP 功能和登录状态。缺少时，安装器根据 [Google 官方 Windows 安装流程](https://antigravity.google/docs/getting-started/?tab=cli) 选择 x64 或 ARM64 版本，从 Google 下载，验证 SHA-512 和 Google LLC 数字签名，再装到 `%LOCALAPPDATA%\agy\bin`。由 AGY 配置用户 PATH，保留原有命令别名。已有 CLI 不会被覆盖。
 - **Google 账号**需要具备 AGY 使用权限。已登录时跳过登录。未登录时由官方 `agy login` 引导授权，完成后会复查状态。取消登录会停止本次酒馆安装，已安装的 Node.js 或 AGY 会保留，可再次运行。
-- **酒馆文件**只写入 `plugins/agy-local` 和 `public/scripts/extensions/third-party/agy-local` 内的插件文件，并按需把 `config.yaml` 的 `enableServerPlugins` 设成 `true`。不会修改角色、对话、API 密钥或其他插件。安装器和 CLI 都不会复制到插件目录。
+- **酒馆文件**安装在 `plugins/agy-local` 和 `public/scripts/extensions/third-party/agy-local` 两处，并按需把 `config.yaml` 的 `enableServerPlugins` 设成 `true`。安装器不会修改角色、对话、API 密钥或其他插件。安装器和 CLI 都不会复制到插件目录。
 
 </details>
 
@@ -34,7 +51,7 @@
 
 1. **登录 AGY。** 按[官方 Windows 指南](https://antigravity.google/docs/getting-started/?tab=cli)安装命令行版。打开开始菜单，搜索并打开 PowerShell，输入 `agy --version`，按回车。看到版本号后，输入 `agy login`，跟着提示登录。已经登录过可以跳过这步。
 2. **找到酒馆文件夹。** 先在酒馆保存原来的连接档案，再关闭酒馆的启动窗口。打开平时双击 `Start.bat` 的文件夹，里面应该还有 `server.js` 和 `config.yaml`。
-3. **放入插件。** 解压上面的 `AGY-Local-1.4.2.zip`，把里面的 `plugins` 和 `public` 两个文件夹一起复制到第 2 步的位置，提示合并时选同意。不要多套一层 `AGY-Local-1.4.2` 文件夹。
+3. **放入插件。** 解压上面的 `AGY-Local-1.4.3.zip`，把里面的 `plugins` 和 `public` 两个文件夹一起复制到第 2 步的位置，提示合并时选同意。不要多套一层 `AGY-Local-1.4.3` 文件夹。
 4. **打开服务端插件。** 用记事本打开 `config.yaml`，按 `Ctrl+F` 查找 `enableServerPlugins`。把这一行改成 `enableServerPlugins: true`，保存。已经是 `true` 就不用改。
 5. **连接并发一句话。** 双击 `Start.bat`，打开本机酒馆，按 `Ctrl+F5` 刷新。打开 **扩展 → AGY 本机对话 · ACP → 一键创建并绑定**。看到「已连接」后，打开任意角色，手动发送「你好」。收到回复就装好了。
 
@@ -51,7 +68,7 @@
 <details>
 <summary>查看辅助模型设置示例</summary>
 
-![辅助模型面板示例，填表、小剧场和总结分别指定了模型](https://raw.githubusercontent.com/demilich1117/SillyTavern-AGY-Local/v1.4.2/docs/aux-models.png)
+![辅助模型面板示例，填表、小剧场和总结分别指定了模型](https://raw.githubusercontent.com/demilich1117/SillyTavern-AGY-Local/v1.4.3/docs/aux-models.png)
 
 </details>
 
@@ -60,7 +77,8 @@
 | 遇到的情况 | 可以这样做 |
 | --- | --- |
 | 双击后提示缺少文件 | 请先右键 ZIP 选择「全部提取」，保留完整的 `installer`、`plugins`、`public` 文件夹。 |
-| 选错了酒馆，或选择窗口没有出现 | 输入 N 再回车取消，把正确的酒馆文件夹拖到脚本上。 |
+| 选错了酒馆，或选择窗口没有出现 | 取消本次操作，把正确的酒馆文件夹拖到脚本上。 |
+| 提示未能确认酒馆已启动 | 先试着刷新原网页。如果仍然打不开，再检查原端口和启动窗口，确认关闭后用原来的启动方式启动。 |
 | 下载或签名验证失败 | 检查网络和电脑时间，或按照 [Google 官方说明](https://antigravity.google/docs/getting-started/?tab=cli) 手动安装 CLI，再运行脚本。 |
 | 无法安全修改配置 | 保持原文件，按上面的手动安装方法检查 `config.yaml`。 |
 | 扩展里没有 AGY | 检查酒馆目录里有没有 `public/scripts/extensions/third-party/agy-local/manifest.json`，再按 `Ctrl+F5`。 |
@@ -75,7 +93,7 @@
 
 默认依次查找当前用户的 `.local\bin`、`PATH` 和 Windows 官方安装目录 `%LOCALAPPDATA%\agy\bin`。如果安装在别处，在 Windows 开始菜单搜索「编辑帐户的环境变量」，新建用户变量 `AGY_LOCAL_EXECUTABLE`，值填写可信的程序完整路径，例如 `C:\Tools\AGY\agy.exe`。保存后重启酒馆。这个变量优先级最高，填错时请修正或删除它。
 
-从旧版升级时，先关闭酒馆，运行新版安装器，或手动用新版的 `plugins`、`public` 两个文件夹一起覆盖，重启并强制刷新。若之前用过上游的桥接版，请先停用它的前端和服务端，避免同时接管同一聊天。
+从旧版升级时，直接运行新版安装器即可。若选择手动更新，请先关闭酒馆，再用新版的 `plugins`、`public` 两个文件夹一起覆盖，重启并强制刷新。若之前用过上游的桥接版，请先停用它的前端和服务端，避免同时接管同一聊天。
 
 本项目在 Windows、Node.js 22、SillyTavern 1.19.1、AGY CLI 1.6.2 环境开发。可选的 KOK 适配以 1.5.1 为准，单独安装与升级。该版本修正了有尾部指令时可能封装错玩家输入的问题。
 
@@ -86,6 +104,7 @@
 感谢 [Stalker457](https://github.com/Stalker457) 的 [Antigravity Tavern Plugin（ATP）](https://github.com/Stalker457/antigravity-tavern-plugin)。本项目参考了其 [0.0.7 版，提交 `26bc530`](https://github.com/Stalker457/antigravity-tavern-plugin/tree/26bc530309e9fb39bf2b77320af1d416139f187b) 中酒馆前后端协作、通过 ACP 调用 CLI 和复用会话的思路。AGY Local 面向单机使用，重新实现了连接、会话管理和 KOK 适配，不包含上游的安装器、远程节点或账号管理功能。
 
 - 宿主为 [SillyTavern](https://github.com/SillyTavern/SillyTavern)，与 CLI 的通信遵循 [Google Antigravity ACP 文档](https://antigravity.google/docs/ide/extensions/acp/)。
+- 酒馆运行检测及控制台退出参考 Microsoft 的 [Get-NetTCPConnection](https://learn.microsoft.com/windows/powershell/module/nettcpip/get-nettcpconnection) 和 [GenerateConsoleCtrlEvent](https://learn.microsoft.com/windows/console/generateconsolectrlevent) 文档。
 - 可选的输入和输出工具适配 [Keep on Keeping on（KOK）](https://github.com/demilich1117/SillyTavern-Keep-on-Keeping-on) 的协议。用量与额度面板的视觉设计参考了 OpenAI Codex。
 - 本项目独立维护，采用 [Apache License 2.0](https://github.com/demilich1117/SillyTavern-AGY-Local/blob/main/LICENSE)。[NOTICE](https://github.com/demilich1117/SillyTavern-AGY-Local/blob/main/NOTICE) 和许可证随安装包提供。
 
@@ -202,6 +221,6 @@ KOK 1.5 原本会在请求中预填读取记录。适配层核对记录和请求
 
 可用 `node installer/setup.mjs --check "酒馆文件夹"` 做只读预检。该命令不会下载、启动 AGY、检查账号或写入酒馆。
 
-1.4.2 的离线测试使用模拟 ACP 进程，覆盖安装与升级、配置保留、写入回滚、CLI 查找和登录分支、主会话复用、辅助请求、MCP 中继和 KOK 适配。1.4.0 另在独立的酒馆副本中用模拟模型和额度检查了面板、辅助档案切换、排队与取消、喵喵大总结外部线路和 KOK 双工具。离线测试无法验证真实模型的长篇输出、工具遵循率、服务端缓存命中率或实际扣额。
+1.4.3 的离线测试使用模拟 ACP 进程，覆盖安装与升级、配置保留、写入回滚、CLI 查找和登录分支、主会话复用、辅助请求、MCP 中继和 KOK 适配。1.4.0 另在独立的酒馆副本中用模拟模型和额度检查了面板、辅助档案切换、排队与取消、喵喵大总结外部线路和 KOK 双工具。离线测试无法验证真实模型的长篇输出、工具遵循率、服务端缓存命中率或实际扣额。
 
 在上述集成测试环境中，`node scripts/check-native.mjs --live MODEL_ID` 可用指定模型测试 KOK 原生工具。请把 `MODEL_ID` 换成账号可用的模型 ID。此命令会向 AGY 发送合成测试文本并消耗额度，脚本不进入安装包。

@@ -10,7 +10,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid package version')
 const filename = `AGY-Local-${version}.zip`;
 const required = [
     ...payload, '一键安装.cmd',
-    ...['setup', 'config', 'files', 'payload', 'cli'].map(name => `installer/${name}.mjs`),
+    ...['setup', 'config', 'files', 'payload', 'cli', 'runtime', 'update'].map(name => `installer/${name}.mjs`),
 ];
 const documents = ['README.md', 'NOTICE', 'LICENSE'];
 

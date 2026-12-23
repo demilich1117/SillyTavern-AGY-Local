@@ -87,7 +87,7 @@ function deploy(files) {
         for (const dir of created.reverse()) {
             try { fs.rmdirSync(dir); } catch { /* Never remove other files. */ }
         }
-        if (!restored) throw new Error('文件被占用或已变化，部分文件无法恢复。请关闭酒馆，检查后重新安装。');
+        if (!restored) throw Object.assign(new Error('文件被占用或已变化，部分文件无法恢复。请关闭酒馆，检查后重新安装。'), { incomplete:true });
         if (error.code) throw new Error('安装失败，已撤销本次写入。请关闭酒馆并检查目录权限和可用空间。');
         throw error;
     }
@@ -100,6 +100,10 @@ export function planInstall(source, target) {
     const before = read(path);
     if (!before) throw new Error('未找到 config.yaml。请先正常启动一次酒馆，关闭后重新安装。');
     const after = enableServerPlugins(before);
+    const configured = before.toString('utf8').replace(/^\uFEFF/, '').match(/^port[ \t]*:[ \t]*([^#\r\n]*)/m);
+    const port = configured ? Number(configured[1].trim().replace(/^(['"])(\d+)\1$/, '$2')) : 8000;
+    const entry = join(target, 'server.js');
+    const originalEntry = read(entry);
     const files = payload.map(name => {
         const path = join(target, name);
         const after = read(join(source, name));
@@ -117,10 +121,17 @@ export function planInstall(source, target) {
     }
     return {
         version,
+        port: Number.isInteger(port) && port > 0 && port <= 65535 ? port : null,
+        canRestart() {
+            if (!isTavern(target) || !same(read(entry), originalEntry)) return false;
+            const bytes = read(path);
+            return same(bytes, before) || same(bytes, after);
+        },
         changed: files.filter(f => !same(f.before, f.after)).length,
         configChanged: !same(before, after),
         apply() {
             if (!isTavern(target)) throw new Error('酒馆目录已变化，请重新选择。');
+            if (!same(read(entry), originalEntry)) throw new Error('检查期间 server.js 已变化，请重新运行安装器。');
             if (!same(read(path), before)) throw new Error('检查期间 config.yaml 已变化，请重新运行安装器。');
             deploy([...files, { path, before, after }]);
         },
