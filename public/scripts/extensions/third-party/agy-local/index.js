@@ -149,7 +149,7 @@ function mount() {
     if (!root || document.getElementById('agy-local')) return;
     panel = document.createElement('details');
     panel.id = 'agy-local';
-    panel.innerHTML = `<summary class="inline-drawer-header"><b>AGY 本机对话 · ACP</b><small>1.4.1</small></summary>
+    panel.innerHTML = `<summary class="inline-drawer-header"><b>AGY 本机对话 · ACP</b><small>1.4.2</small></summary>
         <div class="agy-panel">
             <div class="agy-connection">
                 <div class="agy-heading">
@@ -194,7 +194,7 @@ function mount() {
     tasks=createTasks({context,execute:auxiliary,changed:state=>drawTasks(panel,tasks,state)});
     const taskPanel=installTasks(panel,{context,profiles,tasks,manage});
     window.AGYLocal=Object.freeze({
-        version:'1.4.1',
+        version:'1.4.2',
         route:tasks.route,
         run:async (task,messages,options)=>(await tasks.run(task,messages,options)).content,
     });

@@ -2,15 +2,15 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as zlib from 'node:zlib';
+import { payload } from '../installer/payload.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid package version');
 const filename = `AGY-Local-${version}.zip`;
 const required = [
-    ...['index', 'conversation', 'capacity', 'auxiliary', 'driver', 'kok', 'mcp', 'relay'].map(name => `plugins/agy-local/${name}.mjs`),
-    ...['index.js', 'transport.js', 'history.js', 'panel.js', 'tasks.js', 'task-panel.js', 'profiles.js', 'manifest.json', 'style.css']
-        .map(name => `public/scripts/extensions/third-party/agy-local/${name}`),
+    ...payload, '一键安装.cmd',
+    ...['setup', 'config', 'files', 'payload', 'cli'].map(name => `installer/${name}.mjs`),
 ];
 const documents = ['README.md', 'NOTICE', 'LICENSE'];
 
@@ -35,7 +35,9 @@ function addFile(source, document = false) {
     const stat = lstatSync(path, { throwIfNoEntry: false });
     if (!stat?.isFile() || !stat.size) throw new Error(`Missing or empty package file: ${source}`);
     const name = Buffer.from(document ? `AGY-Local-${source}` : source, 'utf8');
-    const data = readFileSync(path);
+    const data = source.endsWith('.cmd')
+        ? Buffer.from(readFileSync(path, 'utf8').replace(/\r?\n/g, '\r\n'))
+        : readFileSync(path);
     const compressed = zlib.deflateRawSync(data, { level: 9 });
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);

@@ -16,6 +16,14 @@ test('显式路径优先，其次为用户安装位置，再按 PATH 顺序查�
     assert.equal(findExecutable({ ...options, isFile: file => file !== local }), pathExe);
 });
 
+test('Windows 没有刷新 PATH 也可以使用官方安装位置，原有自定义位置优先', () => {
+    const env = { LOCALAPPDATA: home + '\\AppData\\Local' };
+    const exe = env.LOCALAPPDATA + '\\agy\\bin\\agy.exe';
+    const isFile = file => file === exe || file === pathExe;
+    assert.equal(findExecutable({ ...options, env, isFile }), exe);
+    assert.equal(findExecutable({ ...options, env: {...env, Path: options.env.Path}, isFile }), pathExe);
+});
+
 test('不会搜索相对目录、裸盘符、网络路径和当前目录，不可读的目录不影响后续查找', () => {
     const probed = [];
     const env = { PATH: ';.;bin;C:;C:bin;\\\\server\\share;\\folder;D:\\denied;D:\\CLI Tools' };

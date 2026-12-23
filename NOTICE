@@ -1,4 +1,4 @@
-AGY Local 1.4.1
+AGY Local 1.4.2
 https://github.com/demilich1117/SillyTavern-AGY-Local
 
 This independent local edition references Antigravity Tavern Plugin 0.0.7
@@ -12,4 +12,8 @@ Protocol compatibility strings in kok.mjs match Keep on Keeping on 1.5.1.
 https://github.com/demilich1117/SillyTavern-Keep-on-Keeping-on
 KOK, SillyTavern and the Google AGY CLI are separate programs and are not bundled.
 The quota and usage panel design was inspired by OpenAI Codex.
+The optional Windows setup follows Google's published AGY CLI installation flow,
+using its Windows release manifests and SHA-512 verification.
+https://antigravity.google/docs/getting-started/?tab=cli
+https://antigravity.google/cli/install.ps1
 No affiliation with or endorsement by Google, OpenAI or SillyTavern is implied.

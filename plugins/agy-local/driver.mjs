@@ -27,6 +27,10 @@ export function findExecutable({ env = process.env, home = homedir(), windows = 
     const paths = windows ? win32 : posix;
     const explicit = env.AGY_LOCAL_EXECUTABLE?.trim();
     const dirs = [paths.join(home, '.local', 'bin'), ...(env.PATH ?? env.Path ?? '').split(paths.delimiter)];
+    // Newly installed CLI may not appear on PATH until Explorer restarts.
+    if (windows && env.LOCALAPPDATA && /^[a-z]:[\\/]/i.test(env.LOCALAPPDATA)) {
+        dirs.push(paths.join(env.LOCALAPPDATA, 'agy', 'bin'));
+    }
     const candidates = explicit ? [explicit] : dirs
         .map(dir => dir.trim().replace(/^"(.*)"$/, '$1'))
         .filter(dir => paths.isAbsolute(dir))
@@ -171,7 +175,7 @@ class Session {
         const hello = await this.request('initialize', {
             protocolVersion: 1,
             clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-            clientInfo: { name: 'agy-local', version: '1.4.1' },
+            clientInfo: { name: 'agy-local', version: '1.4.2' },
         }, signal);
         if (hello?.protocolVersion !== 1) throw fault('ACP_PROTOCOL');
         const session = await this.request('session/new', { cwd: this.root, mcpServers: servers }, signal);

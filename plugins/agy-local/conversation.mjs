@@ -274,7 +274,7 @@ export class Conversation {
                 session.idleMs = body.settings?.idleMinutes !== undefined ? settings.idleMinutes*60_000 : this.idleMs;
                 const buffered = parts.length>1 || Boolean(plan.native) || plan.output || plan.immersion || !body.stream;
                 metrics.stage='生成';
-                emit({ event:'start', v:'1.4.1', reuse, buffered, native:Boolean(plan.native), input:plan.input,
+                emit({ event:'start', v:'1.4.2', reuse, buffered, native:Boolean(plan.native), input:plan.input,
                     output:plan.output, model:session.currentModel||model, metrics:{...metrics} });
                 for (const {prompt,ack} of parts) {
                     signal.throwIfAborted();

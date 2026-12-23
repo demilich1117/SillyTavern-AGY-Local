@@ -62,7 +62,7 @@ async function setup(t, plan=full, onFatal) {
     const call = async (name,args) => (await rpc('tools/call',{name,arguments:args})).result;
     const init = await rpc('initialize',{protocolVersion:'2025-06-18'});
     assert.deepEqual(init.result.capabilities,{tools:{}});
-    assert.equal(init.result.serverInfo.version,'1.4.1');
+    assert.equal(init.result.serverInfo.version,'1.4.2');
     assert.equal(channel.isAlive,false);
     const {tools} = (await rpc('tools/list')).result;
     await channel.ready();

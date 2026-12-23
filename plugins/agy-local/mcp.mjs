@@ -123,7 +123,7 @@ export class KokBridge {
             case 'initialize': return {result:{
                 protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(params?.protocolVersion)
                     ? params.protocolVersion : '2025-11-25',
-                capabilities:{tools:{}}, serverInfo:{name:SERVER, version:'1.4.1'},
+                capabilities:{tools:{}}, serverInfo:{name:SERVER, version:'1.4.2'},
             }};
             case 'ping': return {result:{}};
             case 'tools/list':
