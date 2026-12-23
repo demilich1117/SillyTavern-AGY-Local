@@ -1,0 +1,15 @@
+AGY Local 1.4.1
+https://github.com/demilich1117/SillyTavern-AGY-Local
+
+This independent local edition references Antigravity Tavern Plugin 0.0.7
+by Stalker457, commit 26bc530309e9fb39bf2b77320af1d416139f187b.
+https://github.com/Stalker457/antigravity-tavern-plugin/tree/26bc530309e9fb39bf2b77320af1d416139f187b
+The upstream Apache License 2.0 is included. The host integration, session
+handling, and KOK adapter were rewritten for single-user local use.
+No upstream installer, service updater, login manager, or remote node is included.
+
+Protocol compatibility strings in kok.mjs match Keep on Keeping on 1.5.1.
+https://github.com/demilich1117/SillyTavern-Keep-on-Keeping-on
+KOK, SillyTavern and the Google AGY CLI are separate programs and are not bundled.
+The quota and usage panel design was inspired by OpenAI Codex.
+No affiliation with or endorsement by Google, OpenAI or SillyTavern is implied.

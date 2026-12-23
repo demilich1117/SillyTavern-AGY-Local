@@ -1,0 +1,9 @@
+{
+    "display_name": "AGY 本机对话 · ACP",
+    "loading_order": 10,
+    "js": "index.js",
+    "css": "style.css",
+    "author": "demilich1117",
+    "homePage": "https://github.com/demilich1117/SillyTavern-AGY-Local",
+    "version": "1.4.1"
+}
