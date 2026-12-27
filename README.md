@@ -2,9 +2,9 @@
 
 让 SillyTavern 通过 ACP 调用本机已登录的 Antigravity CLI（AGY）。面板可以看剩余额度、上下文和每轮用量。填表、小剧场和总结可以各选一个模型。
 
-**[下载 1.6.2 安装包](https://github.com/demilich1117/SillyTavern-AGY-Local/releases/download/v1.6.2/AGY-Local-1.6.2.zip)** · **[新手图文指南](docs/quickstart.md)** · [查看所有版本](https://github.com/demilich1117/SillyTavern-AGY-Local/releases)
+**[下载 1.6.2 安装包](https://github.com/demilich1117/SillyTavern-AGY-Local/releases/download/v1.6.2/AGY-Local-1.6.2.zip)** · **[新手图文指南](docs/quickstart.md)** · [下载离线指南（HTML）](https://github.com/demilich1117/SillyTavern-AGY-Local/releases/download/v1.6.2/AGY-Local-1.6.2-Guide.html) · [查看所有版本](https://github.com/demilich1117/SillyTavern-AGY-Local/releases)
 
-**[Windows 一键安装](#一键安装)** · **[Linux 手动安装](docs/quickstart.md#linux-手动安装)**（x64 离线验证） · **[已装好，直接看连接截图](docs/quickstart.md#连接并发送第一条消息)**
+**[Windows 一键安装](#一键安装)** · **[Linux 手动安装（实验性支持）](docs/quickstart.md#linux-手动安装)** · **[已装好，直接看连接截图](docs/quickstart.md#连接并发送第一条消息)**
 
 适用于**酒馆、AGY 和浏览器在同一台电脑上**，使用酒馆默认用户 `default-user` 访问。无需填写 API 密钥，也可以不装 KOK。生成时，酒馆选中的聊天内容会经官方 CLI 发给 Google，使用你登录账号的额度。
 
@@ -61,11 +61,11 @@
 
 </details>
 
-## Linux 本机使用
+## Linux 本机使用（实验性支持）
 
 使用同一份 ZIP，按[图文指南中的 Linux 步骤](docs/quickstart.md#linux-手动安装)操作。需要 Node.js 22 或更高版本和 [Google 官方 Linux CLI](https://antigravity.google/docs/getting-started/?tab=cli)。用运行酒馆的系统用户登录 AGY，停服后合并安装包中的 `plugins` 和 `public`，在 `config.yaml` 开启 `enableServerPlugins: true`，再运行 `bash start.sh`。自动安装和重启仅适用于 Windows。
 
-在 Linux x64（glibc）上已验证离线对话、宿主与 KOK 集成测试，以及官方 AGY 1.6.4 启动到要求登录这一步。尚未验证 Linux 登录后的真实模型回复。请在本机用 `127.0.0.1` 或 `localhost` 访问，常规远程域名、反向代理及跨设备访问不适用。
+Linux x64（glibc）已通过模拟对话、酒馆和 KOK 集成测试。官方 AGY 1.6.4 能启动 ACP 并返回登录提示，**登录后的真实模型回复仍待验证**。请在本机用 `127.0.0.1` 或 `localhost` 访问，常规远程域名、反向代理及跨设备访问不适用。
 
 ## 想让填表和小剧场用不同的模型？
 

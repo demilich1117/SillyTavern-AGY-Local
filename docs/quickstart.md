@@ -2,7 +2,7 @@
 
 让 SillyTavern（酒馆）用你登录的 Google Antigravity CLI（AGY）回复消息。第一次只要装好插件、绑定连接、收到一条回复，就可以开始聊天了。
 
-**[下载 AGY-Local-1.6.2.zip](https://github.com/demilich1117/SillyTavern-AGY-Local/releases/download/v1.6.2/AGY-Local-1.6.2.zip)** · [Windows 一键安装](#windows-一键安装) · [Linux 手动安装](#linux-手动安装) · [已装好，直接连接](#连接并发送第一条消息) · [排查问题](#排查问题)
+**[下载 AGY-Local-1.6.2.zip](https://github.com/demilich1117/SillyTavern-AGY-Local/releases/download/v1.6.2/AGY-Local-1.6.2.zip)** · [Windows 一键安装](#windows-一键安装) · [Linux 手动安装（实验性支持）](#linux-手动安装) · [已装好，直接连接](#连接并发送第一条消息) · [排查问题](#排查问题)
 
 ## 开始前
 
@@ -29,7 +29,9 @@
 
 ## Linux 手动安装
 
-适合在本机使用 Debian、Ubuntu 等 glibc 系统。[官方 CLI 安装脚本](https://antigravity.google/cli/install.sh)不支持 Alpine 默认的 musl 环境。**Linux x64 已做离线测试，登录后的真实生成仍待验证。** 以下步骤按[酒馆原生安装](https://docs.sillytavern.app/installation/linuxmacos/)和默认配置编写，无需运行 `.cmd`。
+**Linux 目前为实验性支持。** x64 已通过离线测试，官方 CLI 能启动并返回登录提示，登录后的真实生成仍待验证。
+
+建议使用 Debian、Ubuntu 等 glibc 系统。[官方 CLI 安装脚本](https://antigravity.google/cli/install.sh)不支持 Alpine 默认的 musl 环境。以下步骤按[酒馆原生安装](https://docs.sillytavern.app/installation/linuxmacos/)和默认配置编写，无需运行 `.cmd`。
 
 **1. 检查登录。** 用平时启动酒馆的系统用户，按 [Google 官方 CLI 指南](https://antigravity.google/docs/getting-started/?tab=cli)安装命令行版。新开终端，逐行运行。
 
