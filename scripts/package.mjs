@@ -13,6 +13,12 @@ const required = [
     ...['setup', 'config', 'files', 'payload', 'cli', 'runtime', 'update'].map(name => `installer/${name}.mjs`),
 ];
 const documents = ['README.md', 'NOTICE', 'LICENSE'];
+// Preserve the guide's relative links in the ZIP. These files stay out of the host install.
+const guide = [
+    'docs/quickstart.md', 'docs/quickstart/folders.svg',
+    ...['extensions', 'bind', 'connected', 'send', 'reply', 'usage', 'aux-start', 'aux-ready']
+        .map(name => `docs/quickstart/${name}.png`),
+];
 
 // Node 22.0 and 22.1 predate the built-in CRC-32 helper.
 function checksum(bytes) {
@@ -62,6 +68,7 @@ function addFile(source, document = false) {
 
 for (const file of required) addFile(file);
 for (const file of documents) addFile(file, true);
+for (const file of guide) addFile(file);
 
 const index = Buffer.concat(directory);
 const end = Buffer.alloc(22);

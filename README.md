@@ -1,10 +1,12 @@
 # AGY Local · 酒馆本机对话
 
-在 Windows 电脑上，让 SillyTavern 通过已登录的 Antigravity CLI（AGY）聊天。面板可以看剩余额度、上下文和每轮用量。填表、小剧场和总结可以各选一个模型。
+让 SillyTavern 通过 ACP 调用本机已登录的 Antigravity CLI（AGY）。面板可以看剩余额度、上下文和每轮用量。填表、小剧场和总结可以各选一个模型。
 
-**[下载 1.6.2 安装包](https://github.com/demilich1117/SillyTavern-AGY-Local/releases/download/v1.6.2/AGY-Local-1.6.2.zip)** · [查看所有版本](https://github.com/demilich1117/SillyTavern-AGY-Local/releases)
+**[下载 1.6.2 安装包](https://github.com/demilich1117/SillyTavern-AGY-Local/releases/download/v1.6.2/AGY-Local-1.6.2.zip)** · **[新手图文指南](docs/quickstart.md)** · [查看所有版本](https://github.com/demilich1117/SillyTavern-AGY-Local/releases)
 
-适用于**酒馆和 AGY 装在同一台电脑上**，用酒馆默认用户访问。无需填写 API 密钥，也可以不装 KOK。生成时，酒馆选中的聊天内容会经官方 CLI 发给 Google，使用你登录账号的额度。
+**[Windows 一键安装](#一键安装)** · **[Linux 手动安装](docs/quickstart.md#linux-手动安装)**（x64 离线验证） · **[已装好，直接看连接截图](docs/quickstart.md#连接并发送第一条消息)**
+
+适用于**酒馆、AGY 和浏览器在同一台电脑上**，使用酒馆默认用户 `default-user` 访问。无需填写 API 密钥，也可以不装 KOK。生成时，酒馆选中的聊天内容会经官方 CLI 发给 Google，使用你登录账号的额度。
 
 ## 一键安装
 
@@ -47,7 +49,7 @@
 </details>
 
 <details>
-<summary>不用安装器，手动安装的 5 个步骤</summary>
+<summary>Windows 不用安装器，手动安装的 5 个步骤</summary>
 
 1. **登录 AGY。** 按[官方 Windows 指南](https://antigravity.google/docs/getting-started/?tab=cli)安装命令行版。打开开始菜单，搜索并打开 PowerShell，输入 `agy --version`，按回车。看到版本号后，输入 `agy login`，跟着提示登录。已经登录过可以跳过这步。
 2. **找到酒馆文件夹。** 先在酒馆保存原来的连接档案，再关闭酒馆的启动窗口。打开平时双击 `Start.bat` 的文件夹，里面应该还有 `server.js` 和 `config.yaml`。
@@ -58,6 +60,12 @@
 > 请下载上面的安装包。酒馆的「安装扩展」只能装前端，这个插件还需要服务端。GitHub 的绿色 Code 按钮和 Source code 下载的是开发源码。
 
 </details>
+
+## Linux 本机使用
+
+使用同一份 ZIP，按[图文指南中的 Linux 步骤](docs/quickstart.md#linux-手动安装)操作。需要 Node.js 22 或更高版本和 [Google 官方 Linux CLI](https://antigravity.google/docs/getting-started/?tab=cli)。用运行酒馆的系统用户登录 AGY，停服后合并安装包中的 `plugins` 和 `public`，在 `config.yaml` 开启 `enableServerPlugins: true`，再运行 `bash start.sh`。自动安装和重启仅适用于 Windows。
+
+在 Linux x64（glibc）上已验证离线对话、宿主与 KOK 集成测试，以及官方 AGY 1.6.4 启动到要求登录这一步。尚未验证 Linux 登录后的真实模型回复。请在本机用 `127.0.0.1` 或 `localhost` 访问，常规远程域名、反向代理及跨设备访问不适用。
 
 ## 想让填表和小剧场用不同的模型？
 
@@ -83,18 +91,20 @@
 | 无法安全修改配置 | 保持原文件，按上面的手动安装方法检查 `config.yaml`。 |
 | 扩展里没有 AGY | 检查酒馆目录里有没有 `public/scripts/extensions/third-party/agy-local/manifest.json`，再按 `Ctrl+F5`。 |
 | 有面板，连接时却报 404 | 确认有 `plugins/agy-local/index.mjs`，检查 `enableServerPlugins: true`，关掉启动窗口再重新启动酒馆。 |
-| 提示找不到 AGY 或需要登录 | 新开 PowerShell，分别运行 `agy --version` 和 `agy login --status`。确认登录后重启酒馆。只登录桌面版可能还不够。 |
+| 提示找不到 AGY 或需要登录 | 新开终端，分别运行 `agy --version` 和 `agy login --status`。确认登录后重启酒馆。只登录桌面版可能还不够。 |
 | 提示仅允许本机访问 | 在运行酒馆的电脑上用 `http://127.0.0.1:8000` 或 `localhost` 打开。改过端口就填自己的端口，用默认用户登录。 |
 | 角色卡开场或回复下方的「重新生成」提示仅支持手动聊天 | 更新到 1.6.2 或更高版本，按 `Ctrl+F5` 刷新。如果玩家消息已经出现在聊天末尾，直接用酒馆菜单的「重新生成」即可，无需重发玩家消息。 |
 | 酒馆的「测试消息」失败 | 它属于后台请求，会被拦截。打开角色聊天，手动发一条文字来测试。 |
 | 想换回原来的 API | 点 AGY 面板的「切回」，或在酒馆选择之前保存的连接档案。 |
 
 <details>
-<summary>手动指定 agy.exe 的位置、升级与版本说明</summary>
+<summary>手动指定 AGY 的位置、升级与版本说明</summary>
 
 默认依次查找当前用户的 `.local\bin`、`PATH` 和 Windows 官方安装目录 `%LOCALAPPDATA%\agy\bin`。如果安装在别处，在 Windows 开始菜单搜索「编辑帐户的环境变量」，新建用户变量 `AGY_LOCAL_EXECUTABLE`，值填写可信的程序完整路径，例如 `C:\Tools\AGY\agy.exe`。保存后重启酒馆。这个变量优先级最高，填错时请修正或删除它。
 
-从旧版升级时，直接运行新版安装器即可。若选择手动更新，请先关闭酒馆，再用新版的 `plugins`、`public` 两个文件夹一起覆盖，重启并强制刷新。若之前用过上游的桥接版，请先停用它的前端和服务端，避免同时接管同一聊天。
+Linux 依次检查 `AGY_LOCAL_EXECUTABLE`、`~/.local/bin/agy` 和 `PATH` 中的绝对目录。若提示中出现 PowerShell 或 `agy.exe`，请在 Linux 终端检查 `agy` 的实际路径。指定变量时要用完整的可执行文件路径。
+
+Windows 从旧版升级时，直接运行新版安装器即可。手动更新请先关闭酒馆，再把新版 `plugins`、`public` 同时合并到酒馆目录，重启并强制刷新。若之前用过上游的桥接版，请先停用它的前端和服务端，避免同时接管同一聊天。
 
 本项目在 Windows、Node.js 22、SillyTavern 1.19.1、AGY CLI 1.6.2 环境开发。可选的 KOK 适配以 1.5.1 为准，单独安装与升级。该版本修正了有尾部指令时可能封装错玩家输入的问题。
 
@@ -217,7 +227,7 @@ const text = await window.AGYLocal.run('table', [
 
 KOK 1.5 原本会在请求中预填读取记录。适配层核对记录和请求编号，将这一笔输入保留在本轮内存中，在原位置提示模型主动读取。角色设定、历史等仍由酒馆提供。KOK 对本轮输入做的混淆会保留，混淆不提供加密保护。
 
-通过官方 [ACP 会话配置](https://antigravity.google/docs/ide/extensions/acp/#mcp-servers) 的 `session/new.mcpServers` 注册一个会话专用的 `koklocal` 服务器。它在本机实现 KOK 的两个工具契约，不加载或执行角色卡、浏览器或预设发来的函数代码。AGY CLI 1.6.2 通过 [MCP 按需加载](https://antigravity.google/docs/mcp/?tab=cli#tool-loading-lazy-vs-eager) 的 `call_mcp_tool` 调用它。无需配置全局 MCP。插件不新增 TCP 监听端口，使用标准输入输出和带随机口令的本地命名管道。
+通过官方 [ACP 会话配置](https://antigravity.google/docs/ide/extensions/acp/#mcp-servers) 的 `session/new.mcpServers` 注册一个会话专用的 `koklocal` 服务器。它在本机实现 KOK 的两个工具契约，不加载或执行角色卡、浏览器或预设发来的函数代码。AGY CLI 1.6.2 通过 [MCP 按需加载](https://antigravity.google/docs/mcp/?tab=cli#tool-loading-lazy-vs-eager) 的 `call_mcp_tool` 调用它。无需配置全局 MCP。插件不新增 TCP 监听端口，使用标准输入输出和带随机口令的本地通道。Windows 使用命名管道，Linux 使用 Unix 域套接字。
 
 - 两个开关独立生效。没启用工具就不注册服务器。仅启用一个时，另一个在工具目录和权限钩子中都不可用。
 - `kok_read_input` 只收精确匹配的本轮 `request_id`。双工具开启时先读取，再提交。旧编号、重复、越序、格式错误或取消后送达的结果无法作为该轮交付。
@@ -244,7 +254,7 @@ KOK 1.5 原本会在请求中预填读取记录。适配层核对记录和请求
 - 插件不读写 `secrets.json`，不另存聊天正文或授权码，不提供远端节点、网页登录、网页升级或对外模型接口。只把参与本轮的文字交给官方 AGY。模型服务仍会接收这些内容，AGY 自身可在 `~/.gemini/agy-local-acp` 等位置保留会话。使用个人账号时请核对 CLI 的计费设置和超额额度开关。
 - 服务端仅接受本机同源默认用户，沿用酒馆的 CSRF 防护。请保持该防护开启。仅安装可信扩展，来自同一酒馆页面的脚本共用浏览器权限。
 - CLI 使用独立临时工作区，关闭默认组件，请求启用终端沙箱。ACP 不提供文件读写或终端能力，收到权限请求时拒绝。工作区 [PreToolUse 钩子](https://antigravity.google/docs/hooks/?tab=cli) 只批准精确匹配本轮服务及工具名的调用，其余默认拒绝。仍需信任本机 CLI、Node 和已配置的全局钩子。系统不支持时 [终端沙箱](https://antigravity.google/docs/sandbox/?tab=cli) 可能不生效，以上措施不能保证整个进程与电脑完全隔离。
-- [Google 官方 ACP 说明](https://antigravity.google/docs/ide/extensions/acp/)及[第三方使用 FAQ](https://antigravity.google/docs/faq/)可供核对。该本地版本未获 Google 单独认证。
+- 本项目通过 [ACP](https://antigravity.google/docs/ide/extensions/acp/) 调用未修改的官方 CLI，供个人在本机使用。请遵循 [Google 第三方使用说明](https://antigravity.google/docs/faq/)，不要提取登录凭据、多人共享个人额度或把 CLI 改作对外的模型推理代理。本项目未获 Google 单独认证。
 
 ### 切换与卸载
 
@@ -256,7 +266,18 @@ KOK 1.5 原本会在请求中预填读取记录。适配层核对记录和请求
 
 在源码目录使用 Node.js 22 运行 `npm test` 做离线测试，运行 `npm run build` 在 `dist` 生成安装包和 SHA-256 校验文件。构建无需安装额外依赖。
 
+要复现某个已发布 ZIP 的校验值，请使用对应的版本标签。当前源码构建会把本页、图文指南和插图一起打包，安装器只向酒馆写入插件和所需配置。已发布的 v1.6.2 ZIP 不含新版图文指南。
+
 独立检出时会跳过需要宿主或 KOK 的集成测试。完整测试使用相对本仓库根目录的 `../../SillyTavern-Keep-on-Keeping-on`（1.5.1 源码）和 `../../../SillyTavern`（1.19.1 源码及其依赖）。这些开发目录与安装插件无关。
+
+对 v1.6.2 的复核结果如下。两个系统从该标签构建的安装包 SHA-256 均与 GitHub Release 一致。
+
+| 测试环境 | 离线测试 | 官方 AGY CLI 1.6.4 |
+| --- | --- | --- |
+| Windows，Node.js 22.23.4 | 241 项通过 | 已登录，ACP 建立会话并返回模型列表 |
+| Linux x64 虚拟机，glibc 2.36，Node.js 22.24.0 | 240 项通过，仅跳过 Windows 双击入口 | 未登录，成功启动 ACP 并收到需登录的响应 |
+
+本次复核未向真实模型提交消息。图文指南使用独立的 Windows 酒馆副本和模拟 ACP，验证了绑定、手动发送、收到回复、辅助建档和切回原连接。
 
 可用 `node installer/setup.mjs --check "酒馆文件夹"` 做只读预检。该命令不会下载、启动 AGY、检查账号或写入酒馆。
 

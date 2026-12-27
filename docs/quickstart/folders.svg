@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 284" width="820" height="284" role="img" aria-labelledby="title desc">
+  <title id="title">安装包与酒馆根目录对照</title>
+  <desc id="desc">左侧是解压后的插件包，右侧是原有的酒馆。Windows 运行左边的一键安装，选择右边的 Start.bat。Linux 把左边的 plugins 和 public 合并到右边，修改 config.yaml 后用 start.sh 启动。</desc>
+  <style>
+    text { fill:#f4f2eb; font-family:"Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif; font-size:18px }
+    .heading { font-size:21px; font-weight:bold }
+    .file { font-family:Consolas,"Liberation Mono","Microsoft YaHei",monospace; font-size:19px }
+    .win { fill:#ffcf72 }
+    .linux { fill:#8de0bc }
+    .note { fill:#c2c4c9; font-size:16px }
+    .tree { stroke:#797d85; fill:none; stroke-width:1.5; stroke-linecap:round }
+  </style>
+  <rect width="820" height="284" rx="16" fill="#191b20"/>
+  <path d="M410 24v236" stroke="#41454c"/>
+  <g fill="#e7b65f">
+    <path d="M28 28h13l5 5h13v19H28z"/>
+    <path d="M438 28h13l5 5h13v19h-31z"/>
+  </g>
+  <path d="M28 37h31v15H28zm410 0h31v15h-31z" fill="#ffdc91"/>
+  <text class="heading" x="72" y="48">解压后的 AGY Local</text>
+  <text class="heading" x="482" y="48">原有的 SillyTavern</text>
+  <path class="tree" d="M44 68v119h18M44 85h18M44 119h18M44 153h18M454 68v119h18M454 85h18M454 119h18M454 153h18"/>
+  <text class="file win" x="74" y="92">一键安装.cmd</text>
+  <text class="file" x="74" y="126">installer/</text>
+  <text class="file linux" x="74" y="160">plugins/</text>
+  <text class="file linux" x="74" y="194">public/</text>
+  <text class="file win" x="484" y="92">Start.bat</text>
+  <text class="file" x="484" y="126">server.js</text>
+  <text class="file linux" x="484" y="160">config.yaml</text>
+  <text class="file linux" x="484" y="194">start.sh</text>
+  <g class="note">
+    <text class="note" x="28" y="232"><tspan class="win">Windows</tspan>　双击一键安装</text>
+    <text class="note" x="28" y="258"><tspan class="linux">Linux</tspan>　　 复制两个绿色目录</text>
+    <text class="note" x="438" y="232"><tspan class="win">Windows</tspan>　选中 Start.bat</text>
+    <text class="note" x="438" y="258"><tspan class="linux">Linux</tspan>　　 合并目录，改配置后启动</text>
+  </g>
+</svg>
